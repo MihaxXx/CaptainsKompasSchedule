@@ -6,44 +6,46 @@ namespace CaptainsKompasSchedule.Services;
 
 /// <summary>
 /// Calls the site's Next.js server actions. The site has no REST endpoint for the schedule: the browser posts
-/// to a page with a <c>next-action</c> id and receives the result in the React flight format.
+/// to a page with a <c>next-action</c> id and receives the result in the React flight format. The action ids
+/// change with every site deployment, so none is built in: each is discovered from the site's public scripts
+/// on first use, cached, and discovered again when the server rejects it.
 /// </summary>
 public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
 {
-    private const string ActionPreferenceKey = "kompas.action.fetchHydrationBundle";
+    private const string HydrationAction = "fetchHydrationBundle";
+
+    private const string MeAction = "getMe";
+
+    private const string ActionPreferencePrefix = "kompas.action.";
 
     private const string CookieName = "sb-captains-kompas-auth-token";
 
     private const string ActionPath = "/";
 
+    private static readonly string[] _knownActions = [HydrationAction, MeAction];
+
     /// <summary>
     /// Fetches whole collections such as "scheduleTemplates" or "scheduleEvents" in one request, the way the
     /// site hydrates its client store. Rows stored as a <c>spec</c> JSON column are unwrapped so each element
-    /// is the row's own object. The server action id changes with every site deployment, so it is never
-    /// built in: it is discovered from the site on first use, cached, and discovered again when rejected.
+    /// is the row's own object.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, IReadOnlyList<JsonElement>>> FetchCollectionsAsync(
         params string[] collections)
     {
-        string session = await auth.GetSessionJsonAsync();
-        string actionId = Preferences.Default.Get(ActionPreferenceKey, "");
-        if (actionId.Length == 0)
+        object argument = new
         {
-            actionId = await DiscoverActionIdAsync(session);
-            Preferences.Default.Set(ActionPreferenceKey, actionId);
-        }
-
-        try
-        {
-            return await CallAsync(actionId, session, collections);
-        }
-        catch (ActionNotFoundException)
-        {
-            actionId = await DiscoverActionIdAsync(session);
-            Preferences.Default.Set(ActionPreferenceKey, actionId);
-            return await CallAsync(actionId, session, collections);
-        }
+            candidates = false,
+            collections,
+            dicts = Array.Empty<string>(),
+            lists = Array.Empty<string>()
+        };
+        return UnwrapBundle(await CallActionAsync(HydrationAction, [argument]), collections);
     }
+
+    /// <summary>
+    /// Fetches the signed-in user's own account record, which names the roster entry they correspond to.
+    /// </summary>
+    public Task<JsonElement> FetchMeAsync() => CallActionAsync(MeAction, []);
 
     private static string CookieValue(string sessionJson) =>
         "base64-" + Convert.ToBase64String(Encoding.UTF8.GetBytes(sessionJson))
@@ -137,16 +139,32 @@ public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
         }
     }
 
-    private async Task<IReadOnlyDictionary<string, IReadOnlyList<JsonElement>>> CallAsync(
-        string actionId, string session, string[] collections)
+    private async Task<JsonElement> CallActionAsync(string actionName, object[] arguments)
     {
-        string arguments = JsonSerializer.Serialize(new[]
+        string session = await auth.GetSessionJsonAsync();
+        string preferenceKey = ActionPreferencePrefix + actionName;
+        string actionId = Preferences.Default.Get(preferenceKey, "");
+        if (actionId.Length == 0)
         {
-            new { candidates = false, collections, dicts = Array.Empty<string>(), lists = Array.Empty<string>() }
-        });
+            actionId = await DiscoverActionIdAsync(session, actionName);
+        }
+
+        try
+        {
+            return await PostAsync(actionId, session, arguments);
+        }
+        catch (ActionNotFoundException)
+        {
+            actionId = await DiscoverActionIdAsync(session, actionName);
+            return await PostAsync(actionId, session, arguments);
+        }
+    }
+
+    private async Task<JsonElement> PostAsync(string actionId, string session, object[] arguments)
+    {
         using HttpRequestMessage request = new(HttpMethod.Post, ActionPath)
         {
-            Content = new StringContent(arguments, Encoding.UTF8, "text/plain")
+            Content = new StringContent(JsonSerializer.Serialize(arguments), Encoding.UTF8, "text/plain")
         };
         request.Headers.Add("next-action", actionId);
         request.Headers.Add("Accept", "text/x-component");
@@ -166,13 +184,14 @@ public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
             throw new AuthRequiredException("Сессия отклонена сервером, войдите снова");
         }
 
-        return UnwrapBundle(ParseFlight(body), collections);
+        return ParseFlight(body);
     }
 
     /// <summary>
-    /// Finds the current id of the fetchHydrationBundle action by scanning the site's public script chunks.
+    /// Scans the scripts the page loads, then the lazily loaded chunks, for the ids of all known actions, caches
+    /// every id found, and returns the one asked for.
     /// </summary>
-    private async Task<string> DiscoverActionIdAsync(string session)
+    private async Task<string> DiscoverActionIdAsync(string session, string actionName)
     {
         string page = await GetStringAsync(ActionPath, session);
         Match runtime = RuntimeChunkRegex().Match(page);
@@ -181,36 +200,65 @@ public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
             throw new KompasApiException("Не удалось определить версию сайта");
         }
 
+        List<string> scripts = [.. ScriptRegex().Matches(page).Select(m => m.Value).Distinct()];
         string runtimeScript = await GetStringAsync(runtime.Value, session);
-        foreach (Match chunk in LazyChunkRegex().Matches(runtimeScript))
+        scripts.AddRange(LazyChunkRegex().Matches(runtimeScript)
+            .Select(m => $"/_next/static/chunks/{m.Groups[1].Value}.{m.Groups[2].Value}.js")
+            .Except(scripts));
+
+        Dictionary<string, string> found = [];
+        foreach (string script in scripts)
         {
-            string script = await GetStringAsync(
-                $"/_next/static/chunks/{chunk.Groups[1].Value}.{chunk.Groups[2].Value}.js", session);
-            Match action = HydrationActionRegex().Match(script);
-            if (action.Success)
+            string? content = await TryGetStringAsync(script, session);
+            foreach (Match action in ActionRegex().Matches(content ?? ""))
             {
-                return action.Groups[1].Value;
+                if (_knownActions.Contains(action.Groups[2].Value))
+                {
+                    found[action.Groups[2].Value] = action.Groups[1].Value;
+                }
+            }
+
+            if (_knownActions.All(found.ContainsKey))
+            {
+                break;
             }
         }
 
-        throw new KompasApiException("Не удалось определить версию сайта");
+        foreach ((string name, string id) in found)
+        {
+            Preferences.Default.Set(ActionPreferencePrefix + name, id);
+        }
+
+        return found.TryGetValue(actionName, out string? actionId)
+            ? actionId
+            : throw new KompasApiException("Не удалось определить версию сайта");
     }
 
-    private async Task<string> GetStringAsync(string path, string session)
+    private async Task<string> GetStringAsync(string path, string session) =>
+        await TryGetStringAsync(path, session)
+        ?? throw new KompasApiException("Не удалось определить версию сайта");
+
+    /// <summary>
+    /// Returns the body, or null when the server does not serve <paramref name="path"/>. Candidate script
+    /// paths guessed from the page may not exist, which must not abort the scan.
+    /// </summary>
+    private async Task<string?> TryGetStringAsync(string path, string session)
     {
         using HttpRequestMessage request = new(HttpMethod.Get, path);
         request.Headers.Add("Cookie", $"{CookieName}={CookieValue(session)}");
         using HttpResponseMessage response = await http.SendAsync(request);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync();
+        return response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync() : null;
     }
 
     [GeneratedRegex(@"/_next/static/chunks/webpack-[0-9a-f]+\.js")]
     private static partial Regex RuntimeChunkRegex();
 
+    [GeneratedRegex(@"/_next/static/chunks/[A-Za-z0-9/_.-]+\.js")]
+    private static partial Regex ScriptRegex();
+
     [GeneratedRegex(@"(\d+):""([0-9a-f]{16})""")]
     private static partial Regex LazyChunkRegex();
 
-    [GeneratedRegex(@"createServerReference\)\(""([0-9a-f]{40,})""[^)]*""fetchHydrationBundle""\)")]
-    private static partial Regex HydrationActionRegex();
+    [GeneratedRegex(@"createServerReference\)\(""([0-9a-f]{40,})""[^)]*""(\w+)""\)")]
+    private static partial Regex ActionRegex();
 }

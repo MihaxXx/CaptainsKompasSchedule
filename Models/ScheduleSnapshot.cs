@@ -10,4 +10,9 @@ public sealed class ScheduleSnapshot
     public List<ScheduleTemplate> Templates { get; set; } = [];
 
     public List<RemoteEvent> Events { get; set; } = [];
+
+    /// <summary>
+    /// The signed-in student's own course and group, or null when the site did not reveal them.
+    /// </summary>
+    public StudentProfile? Profile { get; set; }
 }
