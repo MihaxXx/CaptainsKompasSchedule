@@ -8,18 +8,18 @@ namespace CaptainsKompasSchedule.Services;
 /// </summary>
 public sealed class ScheduleStore
 {
-    private readonly string _path = Path.Combine(FileSystem.AppDataDirectory, "schedule.json");
+    private readonly string path = Path.Combine(FileSystem.AppDataDirectory, "schedule.json");
 
     public async Task<ScheduleSnapshot> LoadAsync()
     {
-        if (!File.Exists(_path))
+        if (!File.Exists(path))
         {
             return new ScheduleSnapshot();
         }
 
         try
         {
-            await using FileStream stream = File.OpenRead(_path);
+            await using FileStream stream = File.OpenRead(path);
             return await JsonSerializer.DeserializeAsync<ScheduleSnapshot>(stream) ?? new ScheduleSnapshot();
         }
         catch (JsonException)
@@ -30,17 +30,17 @@ public sealed class ScheduleStore
 
     public async Task SaveAsync(ScheduleSnapshot snapshot)
     {
-        string temporary = _path + ".tmp";
+        string temporary = path + ".tmp";
         await using (FileStream stream = File.Create(temporary))
         {
             await JsonSerializer.SerializeAsync(stream, snapshot);
         }
 
-        File.Move(temporary, _path, overwrite: true);
+        File.Move(temporary, path, overwrite: true);
     }
 
     public void Clear()
     {
-        File.Delete(_path);
+        File.Delete(path);
     }
 }

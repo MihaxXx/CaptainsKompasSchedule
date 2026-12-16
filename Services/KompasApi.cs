@@ -10,38 +10,63 @@ namespace CaptainsKompasSchedule.Services;
 /// </summary>
 public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
 {
-    private const string ActionPreferenceKey = "kompas.action.fetchCollection";
-
-    private const string DefaultActionId = "40adc201b027bb370813688aa86f9dac8762a9d689";
+    private const string ActionPreferenceKey = "kompas.action.fetchHydrationBundle";
 
     private const string CookieName = "sb-captains-kompas-auth-token";
 
-    private const string ActionPath = "/schedule";
+    private const string ActionPath = "/";
 
     /// <summary>
-    /// Fetches every row of a named collection such as "scheduleTemplates" or "scheduleEvents". Rows stored
-    /// as a <c>spec</c> JSON column are unwrapped so each element is the row's own object.
+    /// Fetches whole collections such as "scheduleTemplates" or "scheduleEvents" in one request, the way the
+    /// site hydrates its client store. Rows stored as a <c>spec</c> JSON column are unwrapped so each element
+    /// is the row's own object. The server action id changes with every site deployment, so it is never
+    /// built in: it is discovered from the site on first use, cached, and discovered again when rejected.
     /// </summary>
-    public async Task<IReadOnlyList<JsonElement>> FetchCollectionAsync(string collection)
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<JsonElement>>> FetchCollectionsAsync(
+        params string[] collections)
     {
         string session = await auth.GetSessionJsonAsync();
-        string actionId = Preferences.Default.Get(ActionPreferenceKey, DefaultActionId);
+        string actionId = Preferences.Default.Get(ActionPreferenceKey, "");
+        if (actionId.Length == 0)
+        {
+            actionId = await DiscoverActionIdAsync(session);
+            Preferences.Default.Set(ActionPreferenceKey, actionId);
+        }
 
         try
         {
-            return await CallAsync(actionId, session, collection);
+            return await CallAsync(actionId, session, collections);
         }
         catch (ActionNotFoundException)
         {
             actionId = await DiscoverActionIdAsync(session);
             Preferences.Default.Set(ActionPreferenceKey, actionId);
-            return await CallAsync(actionId, session, collection);
+            return await CallAsync(actionId, session, collections);
         }
     }
 
     private static string CookieValue(string sessionJson) =>
         "base64-" + Convert.ToBase64String(Encoding.UTF8.GetBytes(sessionJson))
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<JsonElement>> UnwrapBundle(
+        JsonElement result, string[] collections)
+    {
+        if (result.ValueKind != JsonValueKind.Object)
+        {
+            throw new KompasApiException("Неожиданный ответ сервера");
+        }
+
+        Dictionary<string, IReadOnlyList<JsonElement>> bundle = [];
+        foreach (string collection in collections)
+        {
+            bundle[collection] = result.TryGetProperty(collection, out JsonElement rows)
+                ? UnwrapRows(rows)
+                : throw new KompasApiException("Неожиданный ответ сервера");
+        }
+
+        return bundle;
+    }
 
     private static IReadOnlyList<JsonElement> UnwrapRows(JsonElement result)
     {
@@ -112,11 +137,16 @@ public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
         }
     }
 
-    private async Task<IReadOnlyList<JsonElement>> CallAsync(string actionId, string session, string collection)
+    private async Task<IReadOnlyDictionary<string, IReadOnlyList<JsonElement>>> CallAsync(
+        string actionId, string session, string[] collections)
     {
+        string arguments = JsonSerializer.Serialize(new[]
+        {
+            new { candidates = false, collections, dicts = Array.Empty<string>(), lists = Array.Empty<string>() }
+        });
         using HttpRequestMessage request = new(HttpMethod.Post, ActionPath)
         {
-            Content = new StringContent(JsonSerializer.Serialize(new[] { collection }), Encoding.UTF8, "text/plain")
+            Content = new StringContent(arguments, Encoding.UTF8, "text/plain")
         };
         request.Headers.Add("next-action", actionId);
         request.Headers.Add("Accept", "text/x-component");
@@ -136,11 +166,11 @@ public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
             throw new AuthRequiredException("Сессия отклонена сервером, войдите снова");
         }
 
-        return UnwrapRows(ParseFlight(body));
+        return UnwrapBundle(ParseFlight(body), collections);
     }
 
     /// <summary>
-    /// Finds the current id of the fetchCollection action by scanning the site's public script chunks.
+    /// Finds the current id of the fetchHydrationBundle action by scanning the site's public script chunks.
     /// </summary>
     private async Task<string> DiscoverActionIdAsync(string session)
     {
@@ -156,7 +186,7 @@ public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
         {
             string script = await GetStringAsync(
                 $"/_next/static/chunks/{chunk.Groups[1].Value}.{chunk.Groups[2].Value}.js", session);
-            Match action = FetchCollectionRegex().Match(script);
+            Match action = HydrationActionRegex().Match(script);
             if (action.Success)
             {
                 return action.Groups[1].Value;
@@ -181,6 +211,6 @@ public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
     [GeneratedRegex(@"(\d+):""([0-9a-f]{16})""")]
     private static partial Regex LazyChunkRegex();
 
-    [GeneratedRegex(@"createServerReference\)\(""([0-9a-f]{40,})""[^)]*""fetchCollection""\)")]
-    private static partial Regex FetchCollectionRegex();
+    [GeneratedRegex(@"createServerReference\)\(""([0-9a-f]{40,})""[^)]*""fetchHydrationBundle""\)")]
+    private static partial Regex HydrationActionRegex();
 }

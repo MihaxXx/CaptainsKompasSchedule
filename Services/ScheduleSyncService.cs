@@ -9,18 +9,18 @@ namespace CaptainsKompasSchedule.Services;
 /// </summary>
 public sealed class ScheduleSyncService(KompasApi api, ScheduleStore store)
 {
-    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions _options = new(JsonSerializerDefaults.Web);
 
     public async Task<ScheduleSnapshot> SyncAsync()
     {
-        IReadOnlyList<JsonElement> templates = await api.FetchCollectionAsync("scheduleTemplates");
-        IReadOnlyList<JsonElement> events = await api.FetchCollectionAsync("scheduleEvents");
+        IReadOnlyDictionary<string, IReadOnlyList<JsonElement>> bundle =
+            await api.FetchCollectionsAsync("scheduleTemplates", "scheduleEvents");
 
         ScheduleSnapshot snapshot = new()
         {
             LastSyncedAt = DateTimeOffset.UtcNow,
-            Templates = [.. Read<ScheduleTemplate>(templates)],
-            Events = [.. Read<RemoteEvent>(events)]
+            Templates = [.. Read<ScheduleTemplate>(bundle["scheduleTemplates"])],
+            Events = [.. Read<RemoteEvent>(bundle["scheduleEvents"])]
         };
         await store.SaveAsync(snapshot);
         return snapshot;
@@ -34,7 +34,7 @@ public sealed class ScheduleSyncService(KompasApi api, ScheduleStore store)
             T? item = null;
             try
             {
-                item = row.Deserialize<T>(Options);
+                item = row.Deserialize<T>(_options);
             }
             catch (JsonException)
             {

@@ -17,7 +17,7 @@ public sealed class SupabaseAuth(HttpClient http)
 
     private const string SessionKey = "kompas.session";
 
-    private static readonly TimeSpan RefreshMargin = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan _refreshMargin = TimeSpan.FromMinutes(1);
 
     public async Task<bool> HasSessionAsync() => await SecureStorage.Default.GetAsync(SessionKey) is not null;
 
@@ -47,7 +47,7 @@ public sealed class SupabaseAuth(HttpClient http)
 
         using JsonDocument document = JsonDocument.Parse(stored);
         long expiresAt = document.RootElement.GetProperty("expires_at").GetInt64();
-        if (DateTimeOffset.FromUnixTimeSeconds(expiresAt) - DateTimeOffset.UtcNow > RefreshMargin)
+        if (DateTimeOffset.FromUnixTimeSeconds(expiresAt) - DateTimeOffset.UtcNow > _refreshMargin)
         {
             return stored;
         }

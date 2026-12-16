@@ -16,6 +16,7 @@
 
 ## Commits and pull requests
 
+- Never run `git commit` or `git push`, or open a pull request, unless the user explicitly asks for it in that turn. Leave finished work uncommitted and say so.
 - Do not add AI attribution anywhere: no `Co-Authored-By` trailers for AI assistants and no "Generated with ..." lines in commit messages or pull request descriptions.
 
 ## Secrets and credentials

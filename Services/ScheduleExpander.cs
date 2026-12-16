@@ -13,7 +13,7 @@ public static class ScheduleExpander
 
     private const string KarateCategory = "karate";
 
-    private static readonly TimeSpan MoscowOffset = TimeSpan.FromHours(3);
+    private static readonly TimeSpan _moscowOffset = TimeSpan.FromHours(3);
 
     /// <summary>
     /// Returns the entries of the given course and group on dates from <paramref name="from"/> (inclusive) to
@@ -68,7 +68,7 @@ public static class ScheduleExpander
 
     private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    private static DateTimeOffset At(DateOnly date, TimeOnly time) => new(date.ToDateTime(time), MoscowOffset);
+    private static DateTimeOffset At(DateOnly date, TimeOnly time) => new(date.ToDateTime(time), _moscowOffset);
 
     private static int AcademicYear(DateOnly date) => date.Month >= 7 ? date.Year : date.Year - 1;
 
@@ -150,8 +150,8 @@ public static class ScheduleExpander
         return new ScheduleEvent(
             choice.Key,
             remote.Title,
-            start.ToOffset(MoscowOffset),
-            end.ToOffset(MoscowOffset),
+            start.ToOffset(_moscowOffset),
+            end.ToOffset(_moscowOffset),
             "",
             remote.Location ?? "");
     }

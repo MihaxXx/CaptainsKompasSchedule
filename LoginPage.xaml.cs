@@ -4,11 +4,11 @@ namespace CaptainsKompasSchedule;
 
 public partial class LoginPage : ContentPage
 {
-    private readonly SupabaseAuth _auth;
+    private readonly SupabaseAuth auth;
 
     public LoginPage(SupabaseAuth auth)
     {
-        _auth = auth;
+        this.auth = auth;
         InitializeComponent();
     }
 
@@ -35,7 +35,7 @@ public partial class LoginPage : ContentPage
         SignInButton.IsEnabled = false;
         try
         {
-            await _auth.SignInAsync(email, password);
+            await auth.SignInAsync(email, password);
             PasswordEntry.Text = "";
             await Navigation.PopAsync();
         }

@@ -8,35 +8,35 @@ public partial class MainPage : ContentPage
 {
     private const string GroupPreferenceKey = "kompas.group";
 
-    private static readonly CultureInfo Russian = CultureInfo.GetCultureInfo("ru-RU");
+    private static readonly CultureInfo _russian = CultureInfo.GetCultureInfo("ru-RU");
 
-    private readonly SupabaseAuth _auth;
+    private readonly SupabaseAuth auth;
 
-    private readonly ScheduleStore _store;
+    private readonly ScheduleStore store;
 
-    private readonly ScheduleSyncService _sync;
+    private readonly ScheduleSyncService sync;
 
-    private readonly IServiceProvider _services;
+    private readonly IServiceProvider services;
 
-    private ScheduleSnapshot _snapshot = new();
+    private ScheduleSnapshot snapshot = new();
 
-    private IReadOnlyList<GroupChoice> _groups = [];
+    private IReadOnlyList<GroupChoice> groups = [];
 
-    private DateOnly _weekStart = StartOfWeek(DateOnly.FromDateTime(DateTime.Today));
+    private DateOnly weekStart = StartOfWeek(DateOnly.FromDateTime(DateTime.Today));
 
-    private string _offlineNote = "";
+    private string offlineNote = "";
 
     public MainPage(
         SupabaseAuth auth, ScheduleStore store, ScheduleSyncService sync, IServiceProvider services)
     {
-        _auth = auth;
-        _store = store;
-        _sync = sync;
-        _services = services;
+        this.auth = auth;
+        this.store = store;
+        this.sync = sync;
+        this.services = services;
         InitializeComponent();
     }
 
-    private GroupChoice? SelectedGroup => GroupPicker.SelectedIndex >= 0 ? _groups[GroupPicker.SelectedIndex] : null;
+    private GroupChoice? SelectedGroup => GroupPicker.SelectedIndex >= 0 ? groups[GroupPicker.SelectedIndex] : null;
 
     protected override void OnAppearing()
     {
@@ -49,15 +49,15 @@ public partial class MainPage : ContentPage
 
     private async Task InitializeAsync()
     {
-        if (!await _auth.HasSessionAsync())
+        if (!await auth.HasSessionAsync())
         {
-            await Navigation.PushAsync(_services.GetRequiredService<LoginPage>());
+            await Navigation.PushAsync(services.GetRequiredService<LoginPage>());
             return;
         }
 
-        _snapshot = await _store.LoadAsync();
+        snapshot = await store.LoadAsync();
         RebuildGroups();
-        if (_snapshot.LastSyncedAt is null)
+        if (snapshot.LastSyncedAt is null)
         {
             await SyncAsync();
         }
@@ -65,13 +65,13 @@ public partial class MainPage : ContentPage
 
     private void RebuildGroups()
     {
-        _groups = ScheduleExpander.Groups(_snapshot, DateOnly.FromDateTime(DateTime.Today));
+        groups = ScheduleExpander.Groups(snapshot, DateOnly.FromDateTime(DateTime.Today));
         string saved = Preferences.Default.Get(GroupPreferenceKey, "");
-        int index = Math.Max(0, ((List<GroupChoice>)[.. _groups]).FindIndex(g => g.Key == saved));
+        int index = Math.Max(0, ((List<GroupChoice>)[.. groups]).FindIndex(g => g.Key == saved));
 
         GroupPicker.SelectedIndexChanged -= OnGroupChanged;
-        GroupPicker.ItemsSource = _groups.Select(g => g.Display).ToList();
-        GroupPicker.SelectedIndex = _groups.Count > 0 ? index : -1;
+        GroupPicker.ItemsSource = groups.Select(g => g.Display).ToList();
+        GroupPicker.SelectedIndex = groups.Count > 0 ? index : -1;
         GroupPicker.SelectedIndexChanged += OnGroupChanged;
         Render();
     }
@@ -81,14 +81,14 @@ public partial class MainPage : ContentPage
         GroupChoice? group = SelectedGroup;
         DaysView.ItemsSource = group is null
             ? new List<DayGroup>()
-            : ScheduleExpander.Expand(_snapshot, group, _weekStart, _weekStart.AddDays(7))
+            : ScheduleExpander.Expand(snapshot, group, weekStart, weekStart.AddDays(7))
                 .GroupBy(e => DateOnly.FromDateTime(e.Start.DateTime))
                 .Select(g => new DayGroup(g.Key, g))
                 .ToList();
 
-        WeekLabel.Text = $"{_weekStart.ToString("d MMM", Russian)} — {_weekStart.AddDays(6).ToString("d MMM", Russian)}";
-        StatusLabel.Text = _snapshot.LastSyncedAt is { } synced
-            ? $"Сохранено офлайн · обновлено {synced.ToLocalTime():dd.MM HH:mm}{_offlineNote}"
+        WeekLabel.Text = $"{weekStart.ToString("d MMM", _russian)} — {weekStart.AddDays(6).ToString("d MMM", _russian)}";
+        StatusLabel.Text = snapshot.LastSyncedAt is { } synced
+            ? $"Сохранено офлайн · обновлено {synced.ToLocalTime():dd.MM HH:mm}{offlineNote}"
             : "Данных пока нет";
     }
 
@@ -97,18 +97,18 @@ public partial class MainPage : ContentPage
         SyncButton.IsEnabled = false;
         try
         {
-            _snapshot = await _sync.SyncAsync();
-            _offlineNote = "";
+            snapshot = await sync.SyncAsync();
+            offlineNote = "";
             RebuildGroups();
         }
         catch (AuthRequiredException)
         {
-            _auth.SignOut();
-            await Navigation.PushAsync(_services.GetRequiredService<LoginPage>());
+            auth.SignOut();
+            await Navigation.PushAsync(services.GetRequiredService<LoginPage>());
         }
         catch (HttpRequestException)
         {
-            _offlineNote = " · нет соединения";
+            offlineNote = " · нет соединения";
             Render();
         }
         catch (KompasApiException exception)
@@ -133,13 +133,13 @@ public partial class MainPage : ContentPage
 
     private void OnPreviousWeekClicked(object? sender, EventArgs e)
     {
-        _weekStart = _weekStart.AddDays(-7);
+        weekStart = weekStart.AddDays(-7);
         Render();
     }
 
     private void OnNextWeekClicked(object? sender, EventArgs e)
     {
-        _weekStart = _weekStart.AddDays(7);
+        weekStart = weekStart.AddDays(7);
         Render();
     }
 
@@ -150,11 +150,11 @@ public partial class MainPage : ContentPage
 
     private void OnSignOutClicked(object? sender, EventArgs e)
     {
-        _auth.SignOut();
-        _store.Clear();
-        _snapshot = new ScheduleSnapshot();
+        auth.SignOut();
+        store.Clear();
+        snapshot = new ScheduleSnapshot();
         RebuildGroups();
-        _ = this.RunSafelyAsync(() => Navigation.PushAsync(_services.GetRequiredService<LoginPage>()));
+        _ = this.RunSafelyAsync(() => Navigation.PushAsync(services.GetRequiredService<LoginPage>()));
     }
 
     private void OnExportClicked(object? sender, EventArgs e)
@@ -168,7 +168,7 @@ public partial class MainPage : ContentPage
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
         IReadOnlyList<ScheduleEvent> upcoming = group is null
             ? []
-            : ScheduleExpander.Expand(_snapshot, group, today, today.AddDays(180));
+            : ScheduleExpander.Expand(snapshot, group, today, today.AddDays(180));
         if (upcoming.Count == 0)
         {
             await DisplayAlertAsync("Экспорт", "Нет занятий для экспорта", "OK");
