@@ -17,3 +17,9 @@
 ## Commits and pull requests
 
 - Do not add AI attribution anywhere: no `Co-Authored-By` trailers for AI assistants and no "Generated with ..." lines in commit messages or pull request descriptions.
+
+## Secrets and credentials
+
+- Never print, quote, log, save or otherwise output logins, passwords, session cookies, access/refresh tokens or other credentials, even when they are visible in tools such as browser dev tools or network logs. Save such request or response bodies to a temporary file outside the repository, inspect only their structure, and delete the file afterwards.
+- Do not use a session or credentials that were not explicitly given for the task.
+- Do not commit credentials, tokens or captured personal data.
