@@ -5,3 +5,7 @@ riderModule.iml
 /_ReSharper.Caches/
 # JetBrains
 .idea/
+
+# Local test credentials, never commit
+.env
+.env.*
