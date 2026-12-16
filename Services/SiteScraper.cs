@@ -28,12 +28,15 @@ public static partial class SiteScraper
           var leaves = Array.from(document.querySelectorAll('main *')).filter(function (el) { return el.children.length === 0; });
           var range = leaves.map(function (el) { return el.parentElement.textContent.trim(); })
             .find(function (t) { return /^\d{1,2}\s+\S+\s+—\s+\d{1,2}\s+\S+$/.test(t); }) || '';
-          var year = leaves.map(function (el) { return el.textContent.trim(); })
-            .find(function (t) { return /^20\d\d$/.test(t); }) || '';
+          var yearMatch = leaves.map(function (el) { return el.parentElement.textContent.trim().match(/^(20\d\d)\b/); })
+            .find(function (m) { return m; });
           var group = document.querySelector('[aria-label="Курс и группа"]');
+          var groupText = group && group.selectedOptions && group.selectedOptions.length
+            ? group.selectedOptions[0].textContent
+            : (group ? group.textContent : '');
           return JSON.stringify({
-            ok: true, headers: headers, items: items, range: range, year: year,
-            group: group ? (group.value || group.textContent || '').trim() : ''
+            ok: true, headers: headers, items: items, range: range,
+            year: yearMatch ? yearMatch[1] : '', group: (groupText || '').trim()
           });
         })()
         """;
@@ -81,7 +84,7 @@ public static partial class SiteScraper
         foreach (JsonElement item in root.GetProperty("items").EnumerateArray())
         {
             double x = item.GetProperty("x").GetDouble();
-            int column = Enumerable.Range(0, headers.Length).MinBy(i => Math.Abs(headers[i] - x));
+            int column = Math.Max(0, headers.Count(h => h <= x) - 1);
             string label = item.GetProperty("label").GetString() ?? "";
             ScheduleEvent? parsed = ParseLabel(label, group, weekStart.AddDays(column));
             if (parsed is not null)
