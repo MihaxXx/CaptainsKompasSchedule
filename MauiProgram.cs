@@ -1,4 +1,5 @@
-﻿using CaptainsKompasSchedule.Services;
+using System.Net.Http.Headers;
+using CaptainsKompasSchedule.Services;
 using Microsoft.Extensions.Logging;
 
 namespace CaptainsKompasSchedule;
@@ -13,13 +14,13 @@ public static class MauiProgram
             .ConfigureFonts(fonts =>
             {
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-                fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
             });
 
         builder.Services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler { UseCookies = false })
         {
             BaseAddress = new Uri("https://captains-kompas.ru"),
-            Timeout = TimeSpan.FromSeconds(30)
+            Timeout = TimeSpan.FromSeconds(30),
+            DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("CaptainsKompasSchedule", "1.0") } }
         });
         builder.Services.AddSingleton<SupabaseAuth>();
         builder.Services.AddSingleton<KompasApi>();
