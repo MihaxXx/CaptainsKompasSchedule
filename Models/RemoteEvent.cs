@@ -24,4 +24,17 @@ public sealed class RemoteEvent
     public string? Location { get; set; }
 
     public string? InviteStatus { get; set; }
+
+    public string? OwnerName { get; set; }
+
+    public string? WithStudent { get; set; }
+
+    public string? WithMentor { get; set; }
+
+    /// <summary>
+    /// "course", "private" or anything else for everyone.
+    /// </summary>
+    public string? Visibility { get; set; }
+
+    public string? Note { get; set; }
 }

@@ -22,12 +22,16 @@ public static class ScheduleExpander
     public static IReadOnlyList<ScheduleEvent> Expand(
         ScheduleSnapshot snapshot, GroupChoice choice, DateOnly from, DateOnly to)
     {
+        string? holderGroup = snapshot.Profile is { HolderGroup.Length: > 0 } profile && profile.Choice == choice
+            ? StudentProfile.Normalize(profile.HolderGroup)
+            : null;
+
         List<ScheduleEvent> result = [];
         for (DateOnly date = from; date < to; date = date.AddDays(1))
         {
             foreach (ScheduleTemplate template in snapshot.Templates)
             {
-                if (Occurs(template, snapshot.Templates, date) && IsForGroup(template, choice))
+                if (Occurs(template, snapshot.Templates, date) && IsForGroup(template, choice, holderGroup))
                 {
                     result.Add(FromTemplate(template, date, choice));
                 }
@@ -64,6 +68,15 @@ public static class ScheduleExpander
                 .OrderBy(g => g.Course, StringComparer.CurrentCulture)
                 .ThenBy(g => g.Group, StringComparer.CurrentCulture)
         ];
+    }
+
+    /// <summary>
+    /// "Нечётная" or "Чётная" for the Monday-based week starting at <paramref name="weekStart"/>.
+    /// </summary>
+    public static string WeekParity(ScheduleSnapshot snapshot, DateOnly weekStart)
+    {
+        string? anchor = snapshot.Templates.Select(t => t.ParityAnchor).FirstOrDefault(a => !string.IsNullOrEmpty(a));
+        return ParityOf(weekStart, anchor) == "odd" ? "Нечётная" : "Чётная";
     }
 
     private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -117,8 +130,37 @@ public static class ScheduleExpander
             && string.CompareOrdinal(t.ValidFrom, iso) <= 0);
     }
 
-    private static bool IsForGroup(ScheduleTemplate template, GroupChoice choice) =>
-        template.Course == choice.Course && (template.HolderGroups is not null || template.Group == choice.Group);
+    /// <summary>
+    /// Karate entries list the holder groups taking part; when the viewer's own holder group is known, only
+    /// the entries that include it are shown, like on the site.
+    /// </summary>
+    private static bool IsForGroup(ScheduleTemplate template, GroupChoice choice, string? ownHolderGroup)
+    {
+        if (template.Course != choice.Course)
+        {
+            return false;
+        }
+
+        return template.HolderGroups is null
+            ? template.Group == choice.Group
+            : ownHolderGroup is null || template.HolderGroups.Any(g => StudentProfile.Normalize(g) == ownHolderGroup);
+    }
+
+    private static EventKind KindOf(ScheduleTemplate template, LessonTitle.Parts parts) => template.Category switch
+    {
+        KarateCategory => EventKind.Karate,
+        "module" => EventKind.Module,
+        "special" => EventKind.Event,
+        _ => parts.Room == "онлайн" ? EventKind.Online : EventKind.Lesson
+    };
+
+    private static EventKind KindOf(RemoteEvent remote, string room) => remote.Kind switch
+    {
+        "meeting" or "mentor_meeting" => EventKind.Meeting,
+        "personal" => EventKind.Personal,
+        "lesson" => room == "онлайн" ? EventKind.Online : EventKind.Lesson,
+        _ => EventKind.Event
+    };
 
     private static ScheduleEvent FromTemplate(ScheduleTemplate template, DateOnly date, GroupChoice choice)
     {
@@ -133,7 +175,16 @@ public static class ScheduleExpander
             At(date, TimeOnly.ParseExact(template.Start, "HH:mm", CultureInfo.InvariantCulture)),
             At(date, TimeOnly.ParseExact(template.End, "HH:mm", CultureInfo.InvariantCulture)),
             parts.Teacher,
-            parts.Room);
+            parts.Room,
+            KindOf(template, parts),
+            parts.Format)
+        {
+            Extra = parts.Extra,
+            Course = template.Course,
+            Creator = choice.Display,
+            Visibility = "course",
+            Note = template.HolderGroups is { Count: > 0 } ? string.Join(", ", template.HolderGroups) : template.Group
+        };
     }
 
     private static ScheduleEvent? FromRemote(RemoteEvent remote, GroupChoice choice)
@@ -147,12 +198,25 @@ public static class ScheduleExpander
             return null;
         }
 
+        LessonTitle.Parts parts = LessonTitle.Parse(remote.Title);
+        string room = remote.Location?.Length > 0 ? remote.Location : parts.Room;
         return new ScheduleEvent(
             choice.Key,
-            remote.Title,
+            parts.Subject,
             start.ToOffset(_moscowOffset),
             end.ToOffset(_moscowOffset),
-            "",
-            remote.Location ?? "");
+            parts.Teacher,
+            room,
+            KindOf(remote, room),
+            parts.Format)
+        {
+            Extra = parts.Extra,
+            Course = remote.Course ?? "",
+            Creator = remote.OwnerName ?? "",
+            Visibility = remote.Visibility ?? "",
+            Status = remote.InviteStatus ?? "",
+            Note = remote.Note ?? "",
+            Participants = [.. new[] { remote.WithStudent, remote.WithMentor }.Where(p => !string.IsNullOrEmpty(p))!]
+        };
     }
 }

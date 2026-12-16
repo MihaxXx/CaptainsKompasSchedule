@@ -28,9 +28,11 @@ public static class IcsExporter
                 builder.Append($"LOCATION:{Escape(item.Room)}\r\n");
             }
 
-            if (item.Teacher.Length > 0)
+            string description = string.Join(
+                "\\n", new[] { item.Teacher, item.Format }.Where(part => part.Length > 0).Select(Escape));
+            if (description.Length > 0)
             {
-                builder.Append($"DESCRIPTION:{Escape(item.Teacher)}\r\n");
+                builder.Append($"DESCRIPTION:{description}\r\n");
             }
 
             builder.Append("END:VEVENT\r\n");

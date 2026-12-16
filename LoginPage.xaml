@@ -3,15 +3,33 @@
     x:Class="CaptainsKompasSchedule.LoginPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    Title="Вход">
+    Title="Вход"
+    Shell.BackButtonBehavior="{BackButtonBehavior IsVisible=False}"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageLight}, Dark={StaticResource PageDark}}">
 
-    <VerticalStackLayout Padding="24" Spacing="12" VerticalOptions="Center">
-        <Label Text="Войдите аккаунтом сайта captains-kompas.ru" HorizontalTextAlignment="Center" />
-        <Entry x:Name="EmailEntry" Placeholder="Почта" Keyboard="Email" AutomationId="EmailEntry" />
-        <Entry x:Name="PasswordEntry" Placeholder="Пароль" IsPassword="True" Completed="OnPasswordCompleted" />
-        <Label x:Name="ErrorLabel" TextColor="Red" IsVisible="False" />
-        <Button x:Name="SignInButton" Text="Войти" Clicked="OnSignInClicked" />
-        <Label FontSize="12" TextColor="Gray" HorizontalTextAlignment="Center"
-               Text="Пароль не сохраняется на устройстве, хранится только защищённая сессия." />
-    </VerticalStackLayout>
+    <ScrollView>
+        <VerticalStackLayout Padding="24" Spacing="14" VerticalOptions="Center">
+            <Image Source="logo.png" HeightRequest="96" WidthRequest="96" HorizontalOptions="Center"
+                   SemanticProperties.Description="Логотип Компаса" />
+            <Label Text="Компас" FontSize="34" FontAttributes="Bold" HorizontalTextAlignment="Center"
+                   TextColor="{StaticResource Primary}" />
+            <Label Text="Расписание факультета «Капитаны» ЮФУ" HorizontalTextAlignment="Center"
+                   TextColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}" />
+
+            <Border Padding="16" StrokeShape="RoundRectangle 16" StrokeThickness="1"
+                    Stroke="{AppThemeBinding Light={StaticResource LineLight}, Dark={StaticResource LineDark}}"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Войти аккаунтом сайта" FontAttributes="Bold" FontSize="16" />
+                    <Entry x:Name="EmailEntry" Placeholder="Почта" Keyboard="Email" />
+                    <Entry x:Name="PasswordEntry" Placeholder="Пароль" IsPassword="True" Completed="OnPasswordCompleted" />
+                    <Label x:Name="ErrorLabel" TextColor="#D32F2F" IsVisible="False" />
+                    <Button x:Name="SignInButton" Text="Войти" Clicked="OnSignInClicked" CornerRadius="12" />
+                    <Label FontSize="12" HorizontalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}"
+                           Text="Пароль не сохраняется на устройстве, хранится только защищённая сессия." />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
 </ContentPage>
