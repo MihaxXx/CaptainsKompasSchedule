@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="CaptainsKompasSchedule.SyncPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    Title="Сайт Компаса">
+
+    <Grid RowDefinitions="*,Auto" Padding="0">
+        <WebView x:Name="Site" Grid.Row="0" Navigated="OnNavigated" />
+        <VerticalStackLayout Grid.Row="1" Padding="12" Spacing="6">
+            <Label x:Name="HintLabel" FontSize="12" TextColor="Gray"
+                   Text="Войдите на сайте и откройте нужную неделю и группу, затем сохраните её." />
+            <Button x:Name="SaveButton" Text="Сохранить эту неделю" Clicked="OnSaveClicked" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

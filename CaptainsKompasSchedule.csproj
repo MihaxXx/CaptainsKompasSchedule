@@ -28,7 +28,7 @@
         <MauiXamlInflator>SourceGen</MauiXamlInflator>
 
         <!-- Display name -->
-        <ApplicationTitle>CaptainsKompasSchedule</ApplicationTitle>
+        <ApplicationTitle>Компас. Расписание</ApplicationTitle>
 
         <!-- App Identifier -->
         <ApplicationId>com.companyname.captainskompasschedule</ApplicationId>
