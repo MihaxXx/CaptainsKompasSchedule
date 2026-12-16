@@ -1,0 +1,82 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+
+namespace CaptainsKompasSchedule.Services;
+
+/// <summary>
+/// Signs in with the site's Supabase password login. The password is only sent once and never stored; the
+/// resulting session (which holds the refresh token) is kept in the platform secure storage.
+/// </summary>
+public sealed class SupabaseAuth(HttpClient http)
+{
+    /// <summary>
+    /// The public client key every browser receives from the site; it is not a secret.
+    /// </summary>
+    private const string PublishableKey = "sb_publishable_YTDbgTgsxVxJagUCCC98kD_vJVVTQmF";
+
+    private const string SessionKey = "kompas.session";
+
+    private static readonly TimeSpan RefreshMargin = TimeSpan.FromMinutes(1);
+
+    public async Task<bool> HasSessionAsync() => await SecureStorage.Default.GetAsync(SessionKey) is not null;
+
+    public async Task SignInAsync(string email, string password)
+    {
+        string body = JsonSerializer.Serialize(new { email, password });
+        string session = await RequestSessionAsync("password", body);
+        await SecureStorage.Default.SetAsync(SessionKey, session);
+    }
+
+    public void SignOut()
+    {
+        SecureStorage.Default.Remove(SessionKey);
+    }
+
+    /// <summary>
+    /// Returns the session JSON exactly as the site keeps it in its auth cookie, refreshing it when it is
+    /// about to expire.
+    /// </summary>
+    public async Task<string> GetSessionJsonAsync()
+    {
+        string? stored = await SecureStorage.Default.GetAsync(SessionKey);
+        if (stored is null)
+        {
+            throw new AuthRequiredException("Требуется вход");
+        }
+
+        using JsonDocument document = JsonDocument.Parse(stored);
+        long expiresAt = document.RootElement.GetProperty("expires_at").GetInt64();
+        if (DateTimeOffset.FromUnixTimeSeconds(expiresAt) - DateTimeOffset.UtcNow > RefreshMargin)
+        {
+            return stored;
+        }
+
+        string refreshToken = document.RootElement.GetProperty("refresh_token").GetString() ?? "";
+        string refreshed = await RequestSessionAsync(
+            "refresh_token", JsonSerializer.Serialize(new { refresh_token = refreshToken }));
+        await SecureStorage.Default.SetAsync(SessionKey, refreshed);
+        return refreshed;
+    }
+
+    private async Task<string> RequestSessionAsync(string grantType, string body)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Post, $"/auth/v1/token?grant_type={grantType}")
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("apikey", PublishableKey);
+        request.Headers.Add("Authorization", $"Bearer {PublishableKey}");
+
+        using HttpResponseMessage response = await http.SendAsync(request);
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized
+            or HttpStatusCode.UnprocessableEntity)
+        {
+            throw new AuthRequiredException(
+                grantType == "password" ? "Неверная почта или пароль" : "Сессия истекла, войдите снова");
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync();
+    }
+}

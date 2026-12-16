@@ -4,21 +4,26 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:models="clr-namespace:CaptainsKompasSchedule.Models"
-    x:DataType="models:DayGroup"
     Title="Расписание">
 
-    <Grid RowDefinitions="Auto,Auto,*" Padding="12" RowSpacing="8">
-        <Label x:Name="StatusLabel" Grid.Row="0" FontSize="12" TextColor="Gray" />
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Text="Выйти" Order="Secondary" Clicked="OnSignOutClicked" />
+    </ContentPage.ToolbarItems>
 
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+    <Grid RowDefinitions="Auto,Auto,Auto,*" Padding="12" RowSpacing="8">
+        <Label x:Name="StatusLabel" Grid.Row="0" FontSize="12" TextColor="Gray" />
+        <Picker x:Name="GroupPicker" Grid.Row="1" Title="Курс и группа" SelectedIndexChanged="OnGroupChanged" />
+
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
             <Button Grid.Column="0" Text="‹" Clicked="OnPreviousWeekClicked" />
             <Label x:Name="WeekLabel" Grid.Column="1" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
             <Button Grid.Column="2" Text="›" Clicked="OnNextWeekClicked" />
-            <Button Grid.Column="3" Text="Обновить" Clicked="OnSyncClicked" />
+            <Button x:Name="SyncButton" Grid.Column="3" Text="Обновить" Clicked="OnSyncClicked" />
             <Button Grid.Column="4" Text="В календарь" Clicked="OnExportClicked" />
         </Grid>
 
-        <CollectionView x:Name="DaysView" Grid.Row="2" IsGrouped="True" EmptyView="Нет сохранённых занятий на эту неделю. Нажмите «Обновить» и войдите на сайте.">
+        <CollectionView x:Name="DaysView" Grid.Row="3" IsGrouped="True"
+                        EmptyView="На эту неделю занятий нет">
             <CollectionView.GroupHeaderTemplate>
                 <DataTemplate x:DataType="models:DayGroup">
                     <Label Text="{Binding Title}" FontAttributes="Bold" FontSize="16" Padding="0,12,0,4" />

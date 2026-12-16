@@ -4,12 +4,10 @@ using CaptainsKompasSchedule.Models;
 namespace CaptainsKompasSchedule.Services;
 
 /// <summary>
-/// Persists the schedule as a JSON file so it stays available offline.
+/// Persists the synced schedule as a JSON file so it stays available offline.
 /// </summary>
 public sealed class ScheduleStore
 {
-    private static readonly TimeSpan MoscowOffset = TimeSpan.FromHours(3);
-
     private readonly string _path = Path.Combine(FileSystem.AppDataDirectory, "schedule.json");
 
     public async Task<ScheduleSnapshot> LoadAsync()
@@ -30,21 +28,19 @@ public sealed class ScheduleStore
         }
     }
 
-    /// <summary>
-    /// Replaces the stored events of <paramref name="group"/> that fall into the Monday-based week starting
-    /// at <paramref name="weekStart"/> with <paramref name="events"/>, and stamps the sync time.
-    /// </summary>
-    public async Task SaveWeekAsync(string group, DateOnly weekStart, IReadOnlyList<ScheduleEvent> events)
+    public async Task SaveAsync(ScheduleSnapshot snapshot)
     {
-        ScheduleSnapshot snapshot = await LoadAsync();
-        DateTimeOffset from = new(weekStart.ToDateTime(TimeOnly.MinValue), MoscowOffset);
-        DateTimeOffset to = from.AddDays(7);
+        string temporary = _path + ".tmp";
+        await using (FileStream stream = File.Create(temporary))
+        {
+            await JsonSerializer.SerializeAsync(stream, snapshot);
+        }
 
-        snapshot.Events.RemoveAll(e => e.Group == group && e.Start >= from && e.Start < to);
-        snapshot.Events.AddRange(events);
-        snapshot.LastSyncedAt = DateTimeOffset.UtcNow;
+        File.Move(temporary, _path, overwrite: true);
+    }
 
-        await using FileStream stream = File.Create(_path);
-        await JsonSerializer.SerializeAsync(stream, snapshot);
+    public void Clear()
+    {
+        File.Delete(_path);
     }
 }
