@@ -16,6 +16,14 @@ public static class MauiProgram
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
             });
 
+#if ANDROID
+        Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("NoUnderline", (handler, _) =>
+        {
+            handler.PlatformView.Background = null;
+            handler.PlatformView.SetPadding(0, 0, 0, 0);
+        });
+#endif
+
         builder.Services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler { UseCookies = false })
         {
             BaseAddress = new Uri("https://captains-kompas.ru"),
@@ -26,8 +34,22 @@ public static class MauiProgram
         builder.Services.AddSingleton<KompasApi>();
         builder.Services.AddSingleton<ScheduleStore>();
         builder.Services.AddSingleton<ScheduleSyncService>();
+        builder.Services.AddSingleton<GroupSelection>();
+        builder.Services.AddSingleton<CalendarSettings>();
+        builder.Services.AddSingleton<ScheduleRefresher>();
+#if ANDROID
+        builder.Services.AddSingleton<ICalendarSync, AndroidCalendarSync>();
+        builder.Services.AddSingleton<IBackgroundSync, AndroidBackgroundSync>();
+#elif IOS
+        builder.Services.AddSingleton<ICalendarSync, IosCalendarSync>();
+        builder.Services.AddSingleton<IBackgroundSync, UnsupportedBackgroundSync>();
+#else
+        builder.Services.AddSingleton<ICalendarSync, UnsupportedCalendarSync>();
+        builder.Services.AddSingleton<IBackgroundSync, UnsupportedBackgroundSync>();
+#endif
         builder.Services.AddTransient<MainPage>();
         builder.Services.AddTransient<LoginPage>();
+        builder.Services.AddTransient<SettingsPage>();
 
 #if DEBUG
         builder.Logging.AddDebug();

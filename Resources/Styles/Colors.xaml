@@ -41,6 +41,7 @@
     <Color x:Key="AccentSoftDark">#173B3F</Color>
     <Color x:Key="TodayAccent">#08A6A5</Color>
 
+    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource Accent}"/>
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}"/>
     <SolidColorBrush x:Key="SecondaryBrush" Color="{StaticResource Secondary}"/>
     <SolidColorBrush x:Key="TertiaryBrush" Color="{StaticResource Tertiary}"/>

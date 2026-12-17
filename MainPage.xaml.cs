@@ -8,7 +8,9 @@ namespace CaptainsKompasSchedule;
 
 public partial class MainPage : ContentPage
 {
-    private const string GroupPreferenceKey = "kompas.group";
+    private static readonly TimeSpan _staleAfter = TimeSpan.FromMinutes(15);
+
+    private static readonly TimeSpan _nowInterval = TimeSpan.FromSeconds(30);
 
     private static readonly CultureInfo _russian = CultureInfo.GetCultureInfo("ru-RU");
 
@@ -16,7 +18,15 @@ public partial class MainPage : ContentPage
 
     private readonly ScheduleStore store;
 
-    private readonly ScheduleSyncService sync;
+    private readonly ScheduleRefresher refresher;
+
+    private readonly GroupSelection selection;
+
+    private readonly CalendarSettings calendarSettings;
+
+    private readonly ICalendarSync calendar;
+
+    private readonly IBackgroundSync background;
 
     private readonly IServiceProvider services;
 
@@ -26,6 +36,10 @@ public partial class MainPage : ContentPage
 
     private GroupChoice? selected;
 
+    private List<LessonItem> items = [];
+
+    private IDispatcherTimer? nowTimer;
+
     private DateOnly weekStart = StartOfWeek(DateOnly.FromDateTime(DateTime.Today));
 
     private string offlineNote = "";
@@ -33,26 +47,47 @@ public partial class MainPage : ContentPage
     private bool isSyncing;
 
     public MainPage(
-        SupabaseAuth auth, ScheduleStore store, ScheduleSyncService sync, IServiceProvider services)
+        SupabaseAuth auth,
+        ScheduleStore store,
+        ScheduleRefresher refresher,
+        GroupSelection selection,
+        CalendarSettings calendarSettings,
+        ICalendarSync calendar,
+        IBackgroundSync background,
+        IServiceProvider services)
     {
         this.auth = auth;
         this.store = store;
-        this.sync = sync;
+        this.refresher = refresher;
+        this.selection = selection;
+        this.calendarSettings = calendarSettings;
+        this.calendar = calendar;
+        this.background = background;
         this.services = services;
         InitializeComponent();
+        DetachOverlay(Sheet);
+        DetachOverlay(LegendOverlay);
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        nowTimer ??= CreateNowTimer();
+        nowTimer.Start();
         _ = this.RunSafelyAsync(InitializeAsync);
+    }
+
+    protected override void OnDisappearing()
+    {
+        nowTimer?.Stop();
+        base.OnDisappearing();
     }
 
     protected override bool OnBackButtonPressed()
     {
         if (Sheet.IsOpen)
         {
-            _ = this.RunSafelyAsync(Sheet.HideAsync);
+            _ = this.RunSafelyAsync(CloseSheetAsync);
             return true;
         }
 
@@ -61,13 +96,51 @@ public partial class MainPage : ContentPage
             return base.OnBackButtonPressed();
         }
 
-        LegendOverlay.IsVisible = false;
+        CloseLegend();
         return true;
+    }
+
+    /// <summary>
+    /// The overlays are only part of the page while they are open. Keeping hidden full-screen overlays in the
+    /// visual tree dimmed the page on Release builds on Android.
+    /// </summary>
+    private void AttachOverlay(View overlay)
+    {
+        if (!RootGrid.Children.Contains(overlay))
+        {
+            RootGrid.Children.Add(overlay);
+        }
+    }
+
+    private void DetachOverlay(View overlay)
+    {
+        RootGrid.Children.Remove(overlay);
     }
 
     private static DateOnly StartOfWeek(DateOnly date) =>
         date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
 
+    private IDispatcherTimer CreateNowTimer()
+    {
+        IDispatcherTimer timer = Dispatcher.CreateTimer();
+        timer.Interval = _nowInterval;
+        timer.Tick += (_, _) => UpdateNow();
+        return timer;
+    }
+
+    private void UpdateNow()
+    {
+        DateTimeOffset now = DateTimeOffset.Now;
+        foreach (LessonItem item in items)
+        {
+            item.UpdateNow(now);
+        }
+    }
+
+    /// <summary>
+    /// Shows the saved copy at once. Data that was never loaded is fetched before showing; data that is merely
+    /// old is refreshed in the background while the saved copy stays on screen.
+    /// </summary>
     private async Task InitializeAsync()
     {
         if (!await auth.HasSessionAsync())
@@ -78,23 +151,25 @@ public partial class MainPage : ContentPage
 
         snapshot = await store.LoadAsync();
         RebuildGroups();
-        if (snapshot.LastSyncedAt is null)
+        if (calendarSettings.IsAutoEnabled)
+        {
+            background.Schedule();
+        }
+
+        if (snapshot.LastSyncedAt is not { } syncedAt)
         {
             await SyncAsync();
         }
+        else if (DateTimeOffset.UtcNow - syncedAt > _staleAfter)
+        {
+            _ = this.RunSafelyAsync(SyncAsync);
+        }
     }
 
-    /// <summary>
-    /// Picks the group to show: the one the user chose last time, else the student's own group from the site,
-    /// else the first one available.
-    /// </summary>
     private void RebuildGroups()
     {
-        groups = ScheduleExpander.Groups(snapshot, DateOnly.FromDateTime(DateTime.Today));
-        string saved = Preferences.Default.Get(GroupPreferenceKey, "");
-        selected = groups.FirstOrDefault(g => g.Key == saved)
-            ?? groups.FirstOrDefault(g => g == snapshot.Profile?.Choice)
-            ?? groups.FirstOrDefault();
+        groups = selection.Available(snapshot);
+        selected = selection.Resolve(snapshot);
         Render();
     }
 
@@ -104,10 +179,12 @@ public partial class MainPage : ContentPage
             ? []
             : ScheduleExpander.Expand(snapshot, selected, weekStart, weekStart.AddDays(7));
 
-        DaysView.ItemsSource = events
+        List<DayGroup> days = [.. events
             .GroupBy(e => DateOnly.FromDateTime(e.Start.DateTime))
-            .Select(g => new DayGroup(g.Key, g.Select(e => new LessonItem(e))))
-            .ToList();
+            .Select(g => new DayGroup(g.Key, g.Select(e => new LessonItem(e))))];
+        items = [.. days.SelectMany(day => day)];
+        UpdateNow();
+        DaysView.ItemsSource = days;
 
         WeekLabel.Text = $"{weekStart.ToString("d MMM", _russian)} — {weekStart.AddDays(6).ToString("d MMM", _russian)}";
         ParityLabel.Text = ScheduleExpander.WeekParity(snapshot, weekStart).ToLower(_russian);
@@ -115,7 +192,17 @@ public partial class MainPage : ContentPage
         UpdatedLabel.Text = snapshot.LastSyncedAt is { } synced
             ? $"Обновлено {synced.ToLocalTime():dd.MM HH:mm}{offlineNote}"
             : "Данных пока нет";
+        SuggestionBanner.IsVisible = ShouldSuggestCalendar();
     }
+
+    /// <summary>
+    /// The first-launch suggestion: shown once, on a screen that already has data, until the user answers it.
+    /// </summary>
+    private bool ShouldSuggestCalendar() =>
+        calendar.IsSupported
+        && !calendarSettings.IsAutoEnabled
+        && !calendarSettings.SuggestionHandled
+        && snapshot.LastSyncedAt is not null;
 
     private async Task SyncAsync()
     {
@@ -128,7 +215,7 @@ public partial class MainPage : ContentPage
         UpdatedLabel.Text = "Обновление…";
         try
         {
-            snapshot = await sync.SyncAsync();
+            snapshot = await refresher.RefreshAsync();
             offlineNote = "";
             RebuildGroups();
         }
@@ -137,7 +224,7 @@ public partial class MainPage : ContentPage
             auth.SignOut();
             await Navigation.PushAsync(services.GetRequiredService<LoginPage>());
         }
-        catch (HttpRequestException exception)
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
         {
             Debug.WriteLine(exception);
             offlineNote = " · нет соединения";
@@ -170,8 +257,9 @@ public partial class MainPage : ContentPage
         }
 
         selected = picked;
-        Preferences.Default.Set(GroupPreferenceKey, picked.Key);
+        selection.Save(picked);
         Render();
+        await refresher.MirrorToCalendarAsync(snapshot);
     }
 
     private void OnGroupClicked(object? sender, EventArgs e)
@@ -210,58 +298,65 @@ public partial class MainPage : ContentPage
         }
 
         DaysView.SelectedItem = null;
+        AttachOverlay(Sheet);
         _ = this.RunSafelyAsync(() => Sheet.ShowAsync(item.Source));
+    }
+
+    private async Task CloseSheetAsync()
+    {
+        await Sheet.HideAsync();
+        DetachOverlay(Sheet);
     }
 
     private void OnSheetCloseRequested(object? sender, EventArgs e)
     {
-        _ = this.RunSafelyAsync(Sheet.HideAsync);
+        _ = this.RunSafelyAsync(CloseSheetAsync);
     }
 
     private void OnLegendClicked(object? sender, EventArgs e)
     {
         LegendOverlay.BackgroundColor = Color.FromArgb("#99000000");
+        AttachOverlay(LegendOverlay);
         LegendOverlay.IsVisible = true;
+    }
+
+    private void CloseLegend()
+    {
+        LegendOverlay.IsVisible = false;
+        DetachOverlay(LegendOverlay);
     }
 
     private void OnLegendClosed(object? sender, EventArgs e)
     {
-        LegendOverlay.IsVisible = false;
+        CloseLegend();
     }
 
     private void OnSignOutClicked(object? sender, EventArgs e)
     {
         auth.SignOut();
         store.Clear();
-        Preferences.Default.Remove(GroupPreferenceKey);
+        selection.Clear();
+        calendarSettings.Reset();
+        background.Cancel();
         snapshot = new ScheduleSnapshot();
         RebuildGroups();
         _ = this.RunSafelyAsync(() => Navigation.PushAsync(services.GetRequiredService<LoginPage>()));
     }
 
-    private void OnExportClicked(object? sender, EventArgs e)
+    private void OnSettingsClicked(object? sender, EventArgs e)
     {
-        _ = this.RunSafelyAsync(ExportAsync);
+        _ = this.RunSafelyAsync(() => Navigation.PushAsync(services.GetRequiredService<SettingsPage>()));
     }
 
-    private async Task ExportAsync()
+    private void OnSuggestionLaterClicked(object? sender, EventArgs e)
     {
-        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
-        IReadOnlyList<ScheduleEvent> upcoming = selected is null
-            ? []
-            : ScheduleExpander.Expand(snapshot, selected, today, today.AddDays(180));
-        if (upcoming.Count == 0)
-        {
-            await DisplayAlertAsync("Экспорт", "Нет занятий для экспорта", "OK");
-            return;
-        }
+        calendarSettings.SuggestionHandled = true;
+        SuggestionBanner.IsVisible = false;
+    }
 
-        string path = Path.Combine(FileSystem.CacheDirectory, "kompas-schedule.ics");
-        await File.WriteAllTextAsync(path, IcsExporter.Build(upcoming));
-        await Share.Default.RequestAsync(new ShareFileRequest
-        {
-            Title = "Расписание в календарь",
-            File = new ShareFile(path, "text/calendar")
-        });
+    private void OnSuggestionSetupClicked(object? sender, EventArgs e)
+    {
+        OnSuggestionLaterClicked(sender, e);
+        OnSettingsClicked(sender, e);
     }
 }

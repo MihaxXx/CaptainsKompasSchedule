@@ -1,9 +1,14 @@
+using System.ComponentModel;
 using CaptainsKompasSchedule.Models;
 
 namespace CaptainsKompasSchedule.ViewModels;
 
-public sealed class LessonItem(ScheduleEvent source)
+public sealed class LessonItem(ScheduleEvent source) : INotifyPropertyChanged
 {
+    private bool isNow;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
     public ScheduleEvent Source { get; } = source;
 
     public KindStyle Style { get; } = KindStyle.For(source.Kind);
@@ -25,4 +30,27 @@ public sealed class LessonItem(ScheduleEvent source)
     public string Room => Source.Room;
 
     public bool HasRoom => Source.Room.Length > 0;
+
+    /// <summary>
+    /// True while the lesson is going on.
+    /// </summary>
+    public bool IsNow
+    {
+        get => isNow;
+        private set
+        {
+            if (isNow == value)
+            {
+                return;
+            }
+
+            isNow = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsNow)));
+        }
+    }
+
+    public void UpdateNow(DateTimeOffset now)
+    {
+        IsNow = Source.Start <= now && now < Source.End;
+    }
 }

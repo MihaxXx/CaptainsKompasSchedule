@@ -43,6 +43,12 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Расписание записывает занятия в отдельный календарь «Расписание» и обновляет его.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>Расписание записывает занятия в отдельный календарь «Расписание».</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Расписание записывает занятия в отдельный календарь «Расписание» и обновляет его.</string>
 	<key>XSAppIconAssets</key>
 	<string>Assets.xcassets/appicon.appiconset</string>
 </dict>
