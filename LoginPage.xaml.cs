@@ -10,6 +10,49 @@ public partial class LoginPage : ContentPage
     {
         this.auth = auth;
         InitializeComponent();
+        EmailEntry.HandlerChanged += (_, _) => MarkForAutofill(EmailEntry, isPassword: false);
+        PasswordEntry.HandlerChanged += (_, _) => MarkForAutofill(PasswordEntry, isPassword: true);
+    }
+
+    private static void MarkForAutofill(Entry entry, bool isPassword)
+    {
+#if ANDROID
+        if (entry.Handler?.PlatformView is Android.Views.View view)
+        {
+            view.ImportantForAutofill = Android.Views.ImportantForAutofill.Yes;
+            view.SetAutofillHints(isPassword ? Android.Views.View.AutofillHintPassword : Android.Views.View.AutofillHintEmailAddress);
+        }
+#elif IOS
+        if (entry.Handler?.PlatformView is UIKit.UITextField field)
+        {
+            field.TextContentType = isPassword ? UIKit.UITextContentType.Password : UIKit.UITextContentType.Username;
+        }
+#endif
+    }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        SetDarkStatusBarIcons(true);
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        SetDarkStatusBarIcons(false);
+    }
+
+    private static void SetDarkStatusBarIcons(bool dark)
+    {
+#if ANDROID
+        if (OperatingSystem.IsAndroidVersionAtLeast(30)
+            && Platform.CurrentActivity?.Window?.InsetsController is { } controller)
+        {
+            const Android.Views.WindowInsetsControllerAppearance LightStatusBars =
+                Android.Views.WindowInsetsControllerAppearance.LightStatusBars;
+            controller.SetSystemBarsAppearance(dark ? (int)LightStatusBars : 0, (int)LightStatusBars);
+        }
+#endif
     }
 
     private void OnSignInClicked(object? sender, EventArgs e)
