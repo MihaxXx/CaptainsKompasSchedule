@@ -78,13 +78,20 @@ public partial class MainPage : ContentPage
         base.OnAppearing();
         nowTimer ??= CreateNowTimer();
         nowTimer.Start();
+        Application.Current!.RequestedThemeChanged += OnThemeChanged;
         _ = this.RunSafelyAsync(InitializeAsync);
     }
 
     protected override void OnDisappearing()
     {
         nowTimer?.Stop();
+        Application.Current!.RequestedThemeChanged -= OnThemeChanged;
         base.OnDisappearing();
+    }
+
+    private void OnThemeChanged(object? sender, AppThemeChangedEventArgs e)
+    {
+        Render();
     }
 
     protected override bool OnBackButtonPressed()

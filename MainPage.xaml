@@ -6,7 +6,7 @@
     xmlns:local="clr-namespace:CaptainsKompasSchedule"
     xmlns:vm="clr-namespace:CaptainsKompasSchedule.ViewModels"
     Title="Расписание"
-    BackgroundColor="{AppThemeBinding Light={StaticResource PageLight}, Dark={StaticResource PageDark}}">
+    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PageDark}}">
 
     <Shell.TitleView>
         <VerticalStackLayout VerticalOptions="Center" Spacing="0">
