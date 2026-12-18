@@ -28,6 +28,8 @@ public partial class MainPage : ContentPage
 
     private readonly IBackgroundSync background;
 
+    private readonly DisplaySettings display;
+
     private readonly IServiceProvider services;
 
     private ScheduleSnapshot snapshot = new();
@@ -54,6 +56,7 @@ public partial class MainPage : ContentPage
         CalendarSettings calendarSettings,
         ICalendarSync calendar,
         IBackgroundSync background,
+        DisplaySettings display,
         IServiceProvider services)
     {
         this.auth = auth;
@@ -63,6 +66,7 @@ public partial class MainPage : ContentPage
         this.calendarSettings = calendarSettings;
         this.calendar = calendar;
         this.background = background;
+        this.display = display;
         this.services = services;
         InitializeComponent();
         DetachOverlay(Sheet);
@@ -181,7 +185,7 @@ public partial class MainPage : ContentPage
 
         List<DayGroup> days = [.. events
             .GroupBy(e => DateOnly.FromDateTime(e.Start.DateTime))
-            .Select(g => new DayGroup(g.Key, g.Select(e => new LessonItem(e))))];
+            .Select(g => new DayGroup(g.Key, g.Select(e => new LessonItem(e, display.TintCards))))];
         items = [.. days.SelectMany(day => day)];
         UpdateNow();
         DaysView.ItemsSource = days;
@@ -338,6 +342,7 @@ public partial class MainPage : ContentPage
         selection.Clear();
         calendarSettings.Reset();
         background.Cancel();
+        _ = this.RunSafelyAsync(calendar.RemoveAsync);
         snapshot = new ScheduleSnapshot();
         RebuildGroups();
         _ = this.RunSafelyAsync(() => Navigation.PushAsync(services.GetRequiredService<LoginPage>()));

@@ -3,7 +3,7 @@ using CaptainsKompasSchedule.Models;
 
 namespace CaptainsKompasSchedule.ViewModels;
 
-public sealed class LessonItem(ScheduleEvent source) : INotifyPropertyChanged
+public sealed class LessonItem(ScheduleEvent source, bool tint) : INotifyPropertyChanged
 {
     private bool isNow;
 
@@ -14,8 +14,8 @@ public sealed class LessonItem(ScheduleEvent source) : INotifyPropertyChanged
     public KindStyle Style { get; } = KindStyle.For(source.Kind);
 
     public Color Background => Application.Current?.RequestedTheme == AppTheme.Dark
-        ? Style.DarkBackground
-        : Style.LightBackground;
+        ? tint ? Style.DarkBackground : (Color)Application.Current.Resources["CardDark"]
+        : tint ? Style.LightBackground : (Color)Application.Current!.Resources["CardLight"];
 
     public string Title => Source.Title;
 
