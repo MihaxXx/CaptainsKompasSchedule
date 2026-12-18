@@ -59,6 +59,17 @@ public sealed class CalendarSettings
     public void RecordFailure(string message) => Preferences.Default.Set(ErrorKey, message);
 
     /// <summary>
+    /// Forgets that anything was written and turns automatic updates off, keeping the first-launch answer.
+    /// </summary>
+    public void RecordRemoved()
+    {
+        foreach (string key in new[] { AutoKey, WrittenAtKey, WrittenCountKey, ErrorKey })
+        {
+            Preferences.Default.Remove(key);
+        }
+    }
+
+    /// <summary>
     /// Forgets everything, as when the user signs out.
     /// </summary>
     public void Reset()

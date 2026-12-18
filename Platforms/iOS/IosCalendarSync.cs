@@ -18,7 +18,7 @@ public sealed class IosCalendarSync : ICalendarSync
 
     private const string TimeZoneName = "Europe/Moscow";
 
-    private static readonly TimeSpan _pastWindow = TimeSpan.FromDays(366);
+    private static readonly TimeSpan _pastWindow = TimeSpan.FromDays(730);
 
     private static readonly TimeSpan _futureWindow = TimeSpan.FromDays(730);
 
@@ -27,6 +27,16 @@ public sealed class IosCalendarSync : ICalendarSync
     public bool IsSupported => true;
 
     public Task<int> ReplaceEventsAsync(IReadOnlyList<ScheduleEvent> events) => Task.Run(() => Replace(events));
+
+    public Task RemoveAsync() => Task.Run(() =>
+    {
+        EKCalendar? existing = store.GetCalendars(EKEntityType.Event).FirstOrDefault(calendar => calendar.Title == CalendarTitle);
+        if (existing is not null)
+        {
+            bool removed = store.RemoveCalendar(existing, true, out NSError error);
+            ThrowIfFailed(removed, error);
+        }
+    });
 
     private static NSDate ToDate(DateTimeOffset value) => (NSDate)value.UtcDateTime;
 

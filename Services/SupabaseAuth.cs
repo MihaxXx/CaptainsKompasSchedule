@@ -21,6 +21,24 @@ public sealed class SupabaseAuth(HttpClient http)
 
     public async Task<bool> HasSessionAsync() => await SecureStorage.Default.GetAsync(SessionKey) is not null;
 
+    /// <summary>
+    /// The email of the signed-in site user, or null when there is no session or it carries none.
+    /// </summary>
+    public async Task<string?> GetEmailAsync()
+    {
+        string? stored = await SecureStorage.Default.GetAsync(SessionKey);
+        if (stored is null)
+        {
+            return null;
+        }
+
+        using JsonDocument document = JsonDocument.Parse(stored);
+        return document.RootElement.TryGetProperty("user", out JsonElement user)
+            && user.TryGetProperty("email", out JsonElement email)
+                ? email.GetString()
+                : null;
+    }
+
     public async Task SignInAsync(string email, string password)
     {
         string body = JsonSerializer.Serialize(new { email, password });

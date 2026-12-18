@@ -7,16 +7,13 @@ using CaptainsKompasSchedule.Services;
 namespace CaptainsKompasSchedule;
 
 /// <summary>
-/// Keeps the schedule in a calendar of its own on the device. The calendar belongs to a local account named
-/// after the app, so it shows up in every calendar app, can be hidden or deleted by the user, and is never
-/// mixed with the entries of the user's other calendars. It is not uploaded to any online account. The calendar
-/// is read-only for calendar apps, because every sync replaces its contents and an edit would be lost; the app
-/// itself writes through the sync-adapter route, which ignores the access level.
+/// Keeps the schedule in a calendar of its own on the device, under a <see cref="CalendarAccount"/> named after
+/// the signed-in site user. It is never mixed with the user's other calendars and is not uploaded anywhere. The
+/// calendar is read-only for calendar apps, because every sync replaces its contents and an edit would be
+/// lost; the app itself writes through the sync-adapter route, which ignores the access level.
 /// </summary>
-public sealed class AndroidCalendarSync : ICalendarSync
+public sealed class AndroidCalendarSync(SupabaseAuth auth) : ICalendarSync
 {
-    private const string AccountName = "Расписание";
-
     private const string CalendarTimeZone = "Europe/Moscow";
 
     private const int ReadOnlyAccessLevel = 200;
@@ -25,23 +22,30 @@ public sealed class AndroidCalendarSync : ICalendarSync
 
     public bool IsSupported => true;
 
-    public Task<int> ReplaceEventsAsync(IReadOnlyList<ScheduleEvent> events) => Task.Run(() => Replace(events));
+    public async Task<int> ReplaceEventsAsync(IReadOnlyList<ScheduleEvent> events)
+    {
+        string account = await auth.GetEmailAsync() ?? CalendarAccount.FallbackName;
+        return await Task.Run(() => Replace(account, events));
+    }
 
-    private static Android.Net.Uri AsSyncAdapter(Android.Net.Uri? contentUri) => contentUri!.BuildUpon()!
+    public Task RemoveAsync() => Task.Run(CalendarAccount.RemoveAll);
+
+    private static Android.Net.Uri AsSyncAdapter(Android.Net.Uri? contentUri, string account) => contentUri!.BuildUpon()!
         .AppendQueryParameter(CalendarContract.CallerIsSyncadapter, "true")!
-        .AppendQueryParameter("account_name", AccountName)!
-        .AppendQueryParameter("account_type", CalendarContract.AccountTypeLocal)!
+        .AppendQueryParameter("account_name", account)!
+        .AppendQueryParameter("account_type", CalendarAccount.Type)!
         .Build()!;
 
-    private static int Replace(IReadOnlyList<ScheduleEvent> events)
+    private static int Replace(string account, IReadOnlyList<ScheduleEvent> events)
     {
+        CalendarAccount.Ensure(account);
         ContentResolver resolver = Platform.AppContext.ContentResolver!;
-        long calendarId = FindOrCreateCalendar(resolver);
-        MakeReadOnly(resolver, calendarId);
+        long calendarId = FindOrCreateCalendar(resolver, account);
+        MakeReadOnly(resolver, calendarId, account);
 
-        resolver.Delete(AsSyncAdapter(CalendarContract.Events.ContentUri), "calendar_id = ?", [calendarId.ToString()]);
+        resolver.Delete(AsSyncAdapter(CalendarContract.Events.ContentUri, account), "calendar_id = ?", [calendarId.ToString()]);
 
-        Android.Net.Uri eventsUri = AsSyncAdapter(CalendarContract.Events.ContentUri);
+        Android.Net.Uri eventsUri = AsSyncAdapter(CalendarContract.Events.ContentUri, account);
         foreach (ScheduleEvent[] chunk in events.Chunk(BatchSize))
         {
             List<ContentProviderOperation> operations =
@@ -56,13 +60,13 @@ public sealed class AndroidCalendarSync : ICalendarSync
         return events.Count;
     }
 
-    private static long FindOrCreateCalendar(ContentResolver resolver)
+    private static long FindOrCreateCalendar(ContentResolver resolver, string account)
     {
         using (ICursor? cursor = resolver.Query(
             CalendarContract.Calendars.ContentUri!,
             ["_id"],
             "account_name = ? AND account_type = ?",
-            [AccountName, CalendarContract.AccountTypeLocal],
+            [account, CalendarAccount.Type],
             null))
         {
             if (cursor is not null && cursor.MoveToFirst())
@@ -72,27 +76,27 @@ public sealed class AndroidCalendarSync : ICalendarSync
         }
 
         ContentValues values = new();
-        values.Put("account_name", AccountName);
-        values.Put("account_type", CalendarContract.AccountTypeLocal);
-        values.Put("name", AccountName);
-        values.Put("calendar_displayName", AccountName);
+        values.Put("account_name", account);
+        values.Put("account_type", CalendarAccount.Type);
+        values.Put("name", CalendarAccount.CalendarName);
+        values.Put("calendar_displayName", CalendarAccount.CalendarName);
         values.Put("calendar_color", Android.Graphics.Color.ParseColor("#EA582E").ToArgb());
         values.Put("calendar_access_level", ReadOnlyAccessLevel);
-        values.Put("ownerAccount", AccountName);
+        values.Put("ownerAccount", account);
         values.Put("calendar_timezone", CalendarTimeZone);
         values.Put("sync_events", 1);
         values.Put("visible", 1);
 
-        Android.Net.Uri? created = resolver.Insert(AsSyncAdapter(CalendarContract.Calendars.ContentUri), values);
+        Android.Net.Uri? created = resolver.Insert(AsSyncAdapter(CalendarContract.Calendars.ContentUri, account), values);
         return ContentUris.ParseId(created!);
     }
 
-    private static void MakeReadOnly(ContentResolver resolver, long calendarId)
+    private static void MakeReadOnly(ContentResolver resolver, long calendarId, string account)
     {
         ContentValues values = new();
         values.Put("calendar_access_level", ReadOnlyAccessLevel);
         resolver.Update(
-            AsSyncAdapter(ContentUris.WithAppendedId(CalendarContract.Calendars.ContentUri!, calendarId)),
+            AsSyncAdapter(ContentUris.WithAppendedId(CalendarContract.Calendars.ContentUri!, calendarId), account),
             values,
             null,
             null);

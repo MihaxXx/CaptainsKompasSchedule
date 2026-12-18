@@ -16,4 +16,9 @@ public interface ICalendarSync
     /// of entries written.
     /// </summary>
     Task<int> ReplaceEventsAsync(IReadOnlyList<ScheduleEvent> events);
+
+    /// <summary>
+    /// Deletes the app's calendar and everything in it from the device. Does nothing when there is none.
+    /// </summary>
+    Task RemoveAsync();
 }
