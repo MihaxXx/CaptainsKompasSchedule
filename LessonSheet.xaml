@@ -12,14 +12,8 @@
             </Grid.GestureRecognizers>
         </Grid>
 
-        <Border x:Name="Card" VerticalOptions="End" Padding="0" StrokeThickness="0"
+        <Border x:Name="Card" VerticalOptions="End" Padding="0" StrokeThickness="0" StrokeShape="RoundRectangle 20,20,0,0"
                 BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}">
-            <Border.StrokeShape>
-                <RoundRectangle CornerRadius="20,20,0,0" />
-            </Border.StrokeShape>
-            <Border.GestureRecognizers>
-                <SwipeGestureRecognizer Direction="Down" Swiped="OnClose" />
-            </Border.GestureRecognizers>
             <VerticalStackLayout>
                 <Border HeightRequest="4" WidthRequest="36" StrokeShape="RoundRectangle 2" StrokeThickness="0"
                         BackgroundColor="{StaticResource Accent}" HorizontalOptions="Center" Margin="0,10,0,8" />

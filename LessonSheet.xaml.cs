@@ -17,6 +17,9 @@ public partial class LessonSheet : ContentView
     public LessonSheet()
     {
         InitializeComponent();
+        SwipeGestureRecognizer swipe = new() { Direction = SwipeDirection.Down };
+        swipe.Swiped += OnClose;
+        Card.GestureRecognizers.Add(swipe);
     }
 
     /// <summary>
