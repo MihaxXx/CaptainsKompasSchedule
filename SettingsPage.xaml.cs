@@ -20,6 +20,8 @@ public partial class SettingsPage : ContentPage
 
     private readonly ScheduleRefresher refresher;
 
+    private readonly DisplaySettings display;
+
     private bool isChangingSwitch;
 
     public SettingsPage(
@@ -27,18 +29,21 @@ public partial class SettingsPage : ContentPage
         ICalendarSync calendar,
         IBackgroundSync background,
         ScheduleStore store,
-        ScheduleRefresher refresher)
+        ScheduleRefresher refresher,
+        DisplaySettings display)
     {
         this.settings = settings;
         this.calendar = calendar;
         this.background = background;
         this.store = store;
         this.refresher = refresher;
+        this.display = display;
         InitializeComponent();
 
-        CalendarCard.IsVisible = calendar.IsSupported;
+        CalendarSection.IsVisible = calendar.IsSupported;
         UnsupportedLabel.IsVisible = !calendar.IsSupported;
         SetSwitch(settings.IsAutoEnabled);
+        TintSwitch.IsToggled = display.TintCards;
         ShowStatus();
     }
 
@@ -58,10 +63,10 @@ public partial class SettingsPage : ContentPage
 
     private void ShowStatus()
     {
-        string state = settings.IsAutoEnabled ? "Автообновление включено" : "Автообновление выключено";
         StatusLabel.Text = settings.LastWrittenAt is { } writtenAt
-            ? $"{state}. Последняя запись: {writtenAt.ToLocalTime():dd.MM HH:mm}, занятий: {settings.LastWrittenCount}."
-            : $"{state}. В календарь ещё ничего не записано.";
+            ? $"{writtenAt.ToLocalTime():dd.MM HH:mm} · занятий: {settings.LastWrittenCount}"
+            : "Ещё ничего не записано";
+        Details.IsVisible = settings.IsAutoEnabled;
 
         ErrorLabel.Text = settings.LastError;
         ErrorLabel.IsVisible = settings.LastError.Length > 0;
@@ -78,7 +83,8 @@ public partial class SettingsPage : ContentPage
     {
         Busy.IsRunning = isBusy;
         Busy.IsVisible = isBusy;
-        SyncButton.IsEnabled = !isBusy;
+        SyncButton.IsVisible = !isBusy;
+        Details.IsVisible = isBusy || settings.IsAutoEnabled;
         AutoSwitch.IsEnabled = !isBusy;
     }
 
@@ -125,9 +131,7 @@ public partial class SettingsPage : ContentPage
     {
         if (!enable)
         {
-            settings.IsAutoEnabled = false;
-            background.Cancel();
-            ShowStatus();
+            await DisableAsync();
             return;
         }
 
@@ -150,6 +154,27 @@ public partial class SettingsPage : ContentPage
         }
 
         _ = this.RunSafelyAsync(() => SetAutoAsync(e.Value));
+    }
+
+    private async Task DisableAsync()
+    {
+        SetBusy(true);
+        try
+        {
+            background.Cancel();
+            await calendar.RemoveAsync();
+            settings.RecordRemoved();
+        }
+        finally
+        {
+            SetBusy(false);
+            ShowStatus();
+        }
+    }
+
+    private void OnTintToggled(object? sender, ToggledEventArgs e)
+    {
+        display.TintCards = e.Value;
     }
 
     private void OnSyncNowClicked(object? sender, EventArgs e)
