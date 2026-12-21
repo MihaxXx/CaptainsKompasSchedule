@@ -23,7 +23,19 @@ internal static class CalendarAccount
         AccountManager manager = AccountManager.Get(Platform.AppContext)!;
         foreach (Account account in manager.GetAccountsByType(Type)!)
         {
+            Remove(manager, account);
+        }
+    }
+
+    private static void Remove(AccountManager manager, Account account)
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(22))
+        {
             manager.RemoveAccountExplicitly(account);
+        }
+        else
+        {
+            manager.RemoveAccount(account, null, null);
         }
     }
 
@@ -33,7 +45,7 @@ internal static class CalendarAccount
         AccountManager manager = AccountManager.Get(Platform.AppContext)!;
         foreach (Account stale in manager.GetAccountsByType(Type)!.Where(a => a.Name != name))
         {
-            manager.RemoveAccountExplicitly(stale);
+            Remove(manager, stale);
         }
 
         if (!manager.GetAccountsByType(Type)!.Contains(account))

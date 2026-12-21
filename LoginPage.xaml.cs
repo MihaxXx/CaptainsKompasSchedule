@@ -17,7 +17,7 @@ public partial class LoginPage : ContentPage
     private static void MarkForAutofill(Entry entry, bool isPassword)
     {
 #if ANDROID
-        if (entry.Handler?.PlatformView is Android.Views.View view)
+        if (OperatingSystem.IsAndroidVersionAtLeast(26) && entry.Handler?.PlatformView is Android.Views.View view)
         {
             view.ImportantForAutofill = Android.Views.ImportantForAutofill.Yes;
             view.SetAutofillHints(isPassword ? Android.Views.View.AutofillHintPassword : Android.Views.View.AutofillHintEmailAddress);
