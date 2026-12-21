@@ -1,5 +1,8 @@
 root = true
 
+[*]
+end_of_line = lf
+
 [*.cs]
 # Wrap lines longer than 110 characters
 max_line_length = 110
