@@ -25,108 +25,30 @@
         <ToolbarItem Order="Secondary" Text="Выйти" Clicked="OnSignOutClicked" />
     </ContentPage.ToolbarItems>
 
-    <Grid x:Name="RootGrid" RowDefinitions="Auto,Auto,*">
-        <Grid Grid.Row="0" ColumnDefinitions="48,*,48" HeightRequest="46"
-              BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}">
-            <Button Grid.Column="0" Text="‹" FontSize="26" Padding="0" HeightRequest="46" CornerRadius="23"
-                    BackgroundColor="Transparent" TextColor="{StaticResource Accent}" Clicked="OnPreviousWeekClicked" />
-            <HorizontalStackLayout Grid.Column="1" HorizontalOptions="Center" VerticalOptions="Center" Spacing="8">
-                <Label x:Name="WeekLabel" FontAttributes="Bold" FontSize="16" VerticalOptions="Center" />
-                <Border Padding="8,2" StrokeThickness="0" StrokeShape="RoundRectangle 10" VerticalOptions="Center"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource AccentSoftLight}, Dark={StaticResource AccentSoftDark}}">
-                    <Label x:Name="ParityLabel" FontSize="11" FontAttributes="Bold"
-                           TextColor="{AppThemeBinding Light={StaticResource AccentDark}, Dark={StaticResource Accent}}" />
-                </Border>
-            </HorizontalStackLayout>
-            <Button Grid.Column="2" Text="›" FontSize="26" Padding="0" HeightRequest="46" CornerRadius="23"
-                    BackgroundColor="Transparent" TextColor="{StaticResource Accent}" Clicked="OnNextWeekClicked" />
-        </Grid>
-        <BoxView Grid.Row="0" HeightRequest="1" VerticalOptions="End"
-                 Color="{AppThemeBinding Light={StaticResource LineLight}, Dark={StaticResource LineDark}}" />
-
-        <Border x:Name="SuggestionBanner" Grid.Row="1" IsVisible="False" Margin="12,8,12,0" Padding="14,12"
-                StrokeShape="RoundRectangle 12" StrokeThickness="1"
-                Stroke="{AppThemeBinding Light={StaticResource Accent}, Dark={StaticResource AccentDark}}"
-                BackgroundColor="{AppThemeBinding Light={StaticResource AccentSoftLight}, Dark={StaticResource AccentSoftDark}}">
-            <VerticalStackLayout Spacing="8">
-                <Label FontSize="14" FontAttributes="Bold"
-                       Text="Добавить расписание в календарь телефона?" />
-                <Label FontSize="13"
-                       Text="Оно будет записываться в отдельный календарь и обновляться само."
-                       TextColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}" />
-                <HorizontalStackLayout Spacing="8" HorizontalOptions="End">
-                    <Button Text="Не сейчас" FontSize="13" Padding="14,0" HeightRequest="36" CornerRadius="18"
-                            BackgroundColor="Transparent" TextColor="{StaticResource Accent}" Clicked="OnSuggestionLaterClicked" />
-                    <Button Text="Настроить" FontSize="13" Padding="16,0" HeightRequest="36" CornerRadius="18"
-                            BackgroundColor="{StaticResource Accent}" Clicked="OnSuggestionSetupClicked" />
-                </HorizontalStackLayout>
-            </VerticalStackLayout>
-        </Border>
-
-        <CollectionView x:Name="DaysView" Grid.Row="2" IsGrouped="True" SelectionMode="Single"
-                        SelectionChanged="OnLessonSelected">
-            <CollectionView.EmptyView>
-                <Label Text="На эту неделю занятий нет" HorizontalTextAlignment="Center" Margin="0,48"
-                       TextColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}" />
-            </CollectionView.EmptyView>
-            <CollectionView.GroupHeaderTemplate>
-                <DataTemplate x:DataType="vm:DayGroup">
-                    <HorizontalStackLayout Padding="14,10,14,3" Spacing="8">
-                        <Label Text="{Binding Title}" FontAttributes="Bold" FontSize="13" VerticalOptions="Center"
-                               TextColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}">
-                            <Label.Triggers>
-                                <DataTrigger TargetType="Label" Binding="{Binding IsToday}" Value="True">
-                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource AccentDark}, Dark={StaticResource Accent}}" />
-                                </DataTrigger>
-                            </Label.Triggers>
-                        </Label>
-                        <Border IsVisible="{Binding IsToday}" Padding="8,1" StrokeThickness="0"
-                                StrokeShape="RoundRectangle 9" VerticalOptions="Center"
-                                BackgroundColor="{StaticResource Accent}">
-                            <Label Text="СЕГОДНЯ" TextColor="White" FontSize="10" FontAttributes="Bold" />
-                        </Border>
+    <Grid x:Name="RootGrid">
+        <local:WeekList x:Name="Week">
+            <local:WeekList.Header>
+            <Border x:Name="SuggestionBanner" IsVisible="False" Margin="12,8,12,0" Padding="14,12"
+                    StrokeShape="RoundRectangle 12" StrokeThickness="1"
+                    Stroke="{AppThemeBinding Light={StaticResource Accent}, Dark={StaticResource AccentDark}}"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource AccentSoftLight}, Dark={StaticResource AccentSoftDark}}">
+                <VerticalStackLayout Spacing="8">
+                    <Label FontSize="14" FontAttributes="Bold"
+                           Text="Добавить расписание в календарь телефона?" />
+                    <Label FontSize="13"
+                           Text="Оно будет записываться в отдельный календарь и обновляться само."
+                           TextColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}" />
+                    <HorizontalStackLayout Spacing="8" HorizontalOptions="End">
+                        <Button Text="Не сейчас" FontSize="13" Padding="14,0" HeightRequest="36" CornerRadius="18"
+                                BackgroundColor="Transparent" TextColor="{StaticResource Accent}" Clicked="OnSuggestionLaterClicked" />
+                        <Button Text="Настроить" FontSize="13" Padding="16,0" HeightRequest="36" CornerRadius="18"
+                                BackgroundColor="{StaticResource Accent}" Clicked="OnSuggestionSetupClicked" />
                     </HorizontalStackLayout>
-                </DataTemplate>
-            </CollectionView.GroupHeaderTemplate>
-            <CollectionView.ItemTemplate>
-                <DataTemplate x:DataType="vm:LessonItem">
-                    <Border Margin="12,2" Padding="0" StrokeShape="RoundRectangle 12" StrokeThickness="1"
-                            Stroke="{AppThemeBinding Light={StaticResource LineLight}, Dark={StaticResource LineDark}}"
-                            BackgroundColor="{Binding Background}">
-                        <Border.Triggers>
-                            <DataTrigger TargetType="Border" Binding="{Binding IsNow}" Value="True">
-                                <Setter Property="Stroke" Value="{StaticResource AccentBrush}" />
-                                <Setter Property="StrokeThickness" Value="2" />
-                            </DataTrigger>
-                        </Border.Triggers>
-                        <Grid ColumnDefinitions="5,58,*,Auto">
-                            <BoxView Grid.Column="0" Color="{Binding Style.Accent}" />
-                            <VerticalStackLayout Grid.Column="1" Padding="10,10,0,10" Spacing="0">
-                                <Label Text="{Binding Start}" FontAttributes="Bold" FontSize="15" />
-                                <Label Text="{Binding End}" FontSize="12"
-                                       TextColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}" />
-                            </VerticalStackLayout>
-                            <VerticalStackLayout Grid.Column="2" Padding="6,10" Spacing="1" VerticalOptions="Center">
-                                <Border IsVisible="{Binding IsNow}" Padding="7,1" StrokeThickness="0" StrokeShape="RoundRectangle 8"
-                                        HorizontalOptions="Start" Margin="0,0,0,2" BackgroundColor="{StaticResource Accent}">
-                                    <Label Text="СЕЙЧАС" TextColor="White" FontSize="10" FontAttributes="Bold" />
-                                </Border>
-                                <Label Text="{Binding Title}" FontAttributes="Bold" FontSize="15" LineBreakMode="WordWrap" />
-                                <Label Text="{Binding Teacher}" IsVisible="{Binding HasTeacher}" FontSize="13"
-                                       TextColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}" />
-                            </VerticalStackLayout>
-                            <Label Grid.Column="3" Text="{Binding Room}" IsVisible="{Binding HasRoom}" FontSize="13"
-                                   FontAttributes="Bold" Padding="0,11,12,0" VerticalOptions="Start"
-                                   TextColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}" />
-                        </Grid>
-                    </Border>
-                </DataTemplate>
-            </CollectionView.ItemTemplate>
-        </CollectionView>
-
-        <local:LessonSheet x:Name="Sheet" Grid.RowSpan="3" CloseRequested="OnSheetCloseRequested" />
-
-        <Grid x:Name="LegendOverlay" Grid.RowSpan="3" IsVisible="False" BackgroundColor="Transparent">
+                </VerticalStackLayout>
+            </Border>
+            </local:WeekList.Header>
+        </local:WeekList>
+        <Grid x:Name="LegendOverlay" IsVisible="False" BackgroundColor="Transparent">
             <Grid.GestureRecognizers>
                 <TapGestureRecognizer Tapped="OnLegendClosed" />
             </Grid.GestureRecognizers>

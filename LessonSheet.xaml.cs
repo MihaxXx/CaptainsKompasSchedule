@@ -5,6 +5,11 @@ using CaptainsKompasSchedule.ViewModels;
 namespace CaptainsKompasSchedule;
 
 /// <summary>
+/// A teacher or room the user asked to see the schedule of.
+/// </summary>
+public sealed record ResourceRequest(ResourceKind Kind, string Name);
+
+/// <summary>
 /// A bottom sheet laid over the schedule that lists the facts the site's lesson dialog shows. It is an overlay
 /// of the page, not a modal page, because a full-screen modal hides the schedule behind it on Android.
 /// </summary>
@@ -27,6 +32,11 @@ public partial class LessonSheet : ContentView
     /// </summary>
     public event EventHandler? CloseRequested;
 
+    /// <summary>
+    /// Raised when the user taps a teacher or room; the owner decides what to show.
+    /// </summary>
+    public event EventHandler<ResourceRequest>? ResourceRequested;
+
     public bool IsOpen => IsVisible;
 
     public async Task ShowAsync(ScheduleEvent lesson)
@@ -40,8 +50,16 @@ public partial class LessonSheet : ContentView
         Rows.Clear();
         string day = lesson.Start.ToString("dddd, d MMMM", _russian);
         AddRow("Когда", $"{char.ToUpper(day[0], _russian)}{day[1..]}, {lesson.Start:HH:mm}–{lesson.End:HH:mm}");
-        AddRow("Где", lesson.Room);
-        AddRow("Преподаватель", lesson.Teacher);
+        if (lesson.Room == "онлайн")
+        {
+            AddRow("Где", lesson.Room);
+        }
+        else
+        {
+            AddLinks("Где", ResourceKind.Room, [lesson.Room]);
+        }
+
+        AddLinks("Преподаватель", ResourceKind.Teacher, lesson.Teacher.Split(", "));
         AddRow("Формат", lesson.Format);
         AddRow("Дополнительно", lesson.Extra);
         AddRow("Курс", lesson.Course.Length > 0 ? GroupChoice.CourseTitle(lesson.Course) : "");
@@ -93,11 +111,41 @@ public partial class LessonSheet : ContentView
 
     private void AddRow(string caption, string value)
     {
-        if (value.Length == 0)
+        if (value.Length > 0)
+        {
+            AddRow(caption, new Label { Text = value, FontSize = 15 });
+        }
+    }
+
+    private void AddLinks(string caption, ResourceKind kind, IEnumerable<string> names)
+    {
+        string[] items = [.. names.Where(name => name.Length > 0)];
+        if (items.Length == 0)
         {
             return;
         }
 
+        VerticalStackLayout column = new() { Spacing = 4 };
+        foreach (string name in items)
+        {
+            Label link = new()
+            {
+                Text = name,
+                FontSize = 15,
+                TextDecorations = TextDecorations.Underline,
+                TextColor = ThemeColor("AccentDark", "Accent")
+            };
+            TapGestureRecognizer tap = new();
+            tap.Tapped += (_, _) => ResourceRequested?.Invoke(this, new ResourceRequest(kind, name));
+            link.GestureRecognizers.Add(tap);
+            column.Add(link);
+        }
+
+        AddRow(caption, column);
+    }
+
+    private void AddRow(string caption, View value)
+    {
         Grid row = new() { ColumnDefinitions = [new ColumnDefinition(124), new ColumnDefinition(GridLength.Star)] };
         row.Add(new Label
         {
@@ -107,7 +155,7 @@ public partial class LessonSheet : ContentView
             VerticalOptions = LayoutOptions.Start,
             TextColor = ThemeColor("AccentDark", "Accent")
         });
-        row.Add(new Label { Text = value, FontSize = 15 }, 1);
+        row.Add(value, 1);
         Rows.Add(row);
     }
 

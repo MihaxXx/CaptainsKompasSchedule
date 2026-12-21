@@ -13,6 +13,10 @@ public static class ScheduleExpander
 
     private const string KarateCategory = "karate";
 
+    private const int AheadDays = 180;
+
+    private const int MaxYears = 2;
+
     private static readonly TimeSpan _moscowOffset = TimeSpan.FromHours(3);
 
     /// <summary>
@@ -51,6 +55,31 @@ public static class ScheduleExpander
 
         return [.. result.OrderBy(e => e.Start).ThenBy(e => e.Title, StringComparer.CurrentCulture)];
     }
+
+    /// <summary>
+    /// The dates the data covers: from the earliest start of a template or event to the latest end of validity,
+    /// with at least 180 days ahead of today. Nothing reaches more than two years back or ahead of today, so one
+    /// stray date in the data cannot blow the range up.
+    /// </summary>
+    public static (DateOnly From, DateOnly To) CoveredRange(ScheduleSnapshot snapshot)
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        List<DateOnly> starts = [.. snapshot.Templates.Select(t => ParseDate(t.ValidFrom)).OfType<DateOnly>()];
+        starts.AddRange(snapshot.Events.Select(e => ParseDate(e.StartIso)).OfType<DateOnly>());
+        List<DateOnly> ends = [.. snapshot.Templates.Select(t => ParseDate(t.ValidUntil)).OfType<DateOnly>()];
+        ends.AddRange(starts);
+
+        DateOnly from = starts.Count > 0 ? DateOnly.FromDayNumber(Math.Min(today.DayNumber, starts.Min().DayNumber)) : today;
+        DateOnly to = DateOnly.FromDayNumber(Math.Max(today.AddDays(AheadDays).DayNumber, ends.Count > 0 ? ends.Max().DayNumber + 1 : 0));
+        DateOnly earliest = today.AddYears(-MaxYears);
+        DateOnly latest = today.AddYears(MaxYears);
+        return (from < earliest ? earliest : from, to > latest ? latest : to);
+    }
+
+    public static DateOnly StartOfWeek(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
+
+    private static DateOnly? ParseDate(string? iso) =>
+        iso is { Length: >= 10 } && DateOnly.TryParseExact(iso[..10], "yyyy-MM-dd", out DateOnly date) ? date : null;
 
     /// <summary>
     /// The course and group pairs that have lessons still in effect on <paramref name="today"/>.

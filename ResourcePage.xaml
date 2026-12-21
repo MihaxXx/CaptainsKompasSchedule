@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="CaptainsKompasSchedule.ResourcePage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:local="clr-namespace:CaptainsKompasSchedule"
+    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PageDark}}">
+
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Order="Primary" Text="Обновить всё" IconImageSource="refresh_dark.png" Clicked="OnRefreshClicked" />
+        <ToolbarItem Order="Primary" Text="Сегодня" IconImageSource="today_dark.png" Clicked="OnTodayClicked" />
+    </ContentPage.ToolbarItems>
+
+    <Grid RowDefinitions="Auto,*">
+        <Label x:Name="ErrorLabel" IsVisible="False" FontSize="13" Margin="14,8,14,0" TextColor="#D32F2F" />
+        <local:WeekList x:Name="Week" Grid.Row="1" />
+    </Grid>
+</ContentPage>

@@ -35,8 +35,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<ScheduleStore>();
         builder.Services.AddSingleton<ScheduleSyncService>();
         builder.Services.AddSingleton<GroupSelection>();
-        builder.Services.AddSingleton<CalendarSettings>();
-        builder.Services.AddSingleton<DisplaySettings>();
+        builder.Services.AddSingleton<AppSettings>();
+        builder.Services.AddSingleton<ResourceCatalog>();
         builder.Services.AddSingleton<ScheduleRefresher>();
 #if ANDROID
         builder.Services.AddSingleton<ICalendarSync, AndroidCalendarSync>();
@@ -51,6 +51,7 @@ public static class MauiProgram
         builder.Services.AddTransient<MainPage>();
         builder.Services.AddTransient<LoginPage>();
         builder.Services.AddTransient<SettingsPage>();
+        builder.Services.AddTransient<ResourcePage>();
 
 #if DEBUG
         builder.Logging.AddDebug();

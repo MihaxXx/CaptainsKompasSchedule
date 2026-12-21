@@ -3,10 +3,10 @@ using System.Globalization;
 namespace CaptainsKompasSchedule.Services;
 
 /// <summary>
-/// The user's calendar choices and the outcome of the last calendar write, kept so the settings screen can
-/// show them without any dialog.
+/// What the user chose on the settings screen, plus the outcome of the last calendar write so the screen can
+/// show it without any dialog.
 /// </summary>
-public sealed class CalendarSettings
+public sealed class AppSettings
 {
     private const string AutoKey = "kompas.calendar.auto";
 
@@ -17,6 +17,10 @@ public sealed class CalendarSettings
     private const string WrittenCountKey = "kompas.calendar.count";
 
     private const string ErrorKey = "kompas.calendar.error";
+
+    private const string TintKey = "kompas.display.tint";
+
+    private const string ResourcesKey = "kompas.full.enabled";
 
     /// <summary>
     /// Whether the app keeps the device calendar up to date on its own.
@@ -34,6 +38,24 @@ public sealed class CalendarSettings
     {
         get => Preferences.Default.Get(SuggestionKey, false);
         set => Preferences.Default.Set(SuggestionKey, value);
+    }
+
+    /// <summary>
+    /// Whether lesson cards are tinted with the colour of their kind; when false they use the plain card colour.
+    /// </summary>
+    public bool TintCards
+    {
+        get => Preferences.Default.Get(TintKey, true);
+        set => Preferences.Default.Set(TintKey, value);
+    }
+
+    /// <summary>
+    /// Whether the teacher and room schedules are kept.
+    /// </summary>
+    public bool ResourcesEnabled
+    {
+        get => Preferences.Default.Get(ResourcesKey, false);
+        set => Preferences.Default.Set(ResourcesKey, value);
     }
 
     public DateTimeOffset? LastWrittenAt =>

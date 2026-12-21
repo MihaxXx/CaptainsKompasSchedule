@@ -10,7 +10,7 @@ namespace CaptainsKompasSchedule;
 /// </summary>
 public partial class SettingsPage : ContentPage
 {
-    private readonly CalendarSettings settings;
+    private readonly AppSettings settings;
 
     private readonly ICalendarSync calendar;
 
@@ -20,36 +20,40 @@ public partial class SettingsPage : ContentPage
 
     private readonly ScheduleRefresher refresher;
 
-    private readonly DisplaySettings display;
+    private readonly ResourceCatalog catalog;
+
+    private bool isChangingResourcesSwitch;
 
     private bool isChangingSwitch;
 
     public SettingsPage(
-        CalendarSettings settings,
+        AppSettings settings,
         ICalendarSync calendar,
         IBackgroundSync background,
         ScheduleStore store,
         ScheduleRefresher refresher,
-        DisplaySettings display)
+        ResourceCatalog catalog)
     {
         this.settings = settings;
         this.calendar = calendar;
         this.background = background;
         this.store = store;
         this.refresher = refresher;
-        this.display = display;
+        this.catalog = catalog;
         InitializeComponent();
 
         CalendarSection.IsVisible = calendar.IsSupported;
         UnsupportedLabel.IsVisible = !calendar.IsSupported;
         SetSwitch(settings.IsAutoEnabled);
-        TintSwitch.IsToggled = display.TintCards;
+        TintSwitch.IsToggled = settings.TintCards;
+        SetResourcesSwitch(refresher.ResourcesEnabled);
         ShowStatus();
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        _ = this.RunSafelyAsync(ShowResourcesStatusAsync);
         SetSwitch(settings.IsAutoEnabled);
         ShowStatus();
     }
@@ -172,9 +176,114 @@ public partial class SettingsPage : ContentPage
         }
     }
 
+    private void SetResourcesSwitch(bool isOn)
+    {
+        isChangingResourcesSwitch = true;
+        ResourcesSwitch.IsToggled = isOn;
+        isChangingResourcesSwitch = false;
+    }
+
+    private void SetResourcesBusy(bool isBusy)
+    {
+        ResourcesBusy.IsRunning = isBusy;
+        ResourcesBusy.IsVisible = isBusy;
+        ResourcesSyncButton.IsVisible = !isBusy;
+        ResourcesSwitch.IsEnabled = !isBusy;
+        ResourcesDetails.IsVisible = isBusy || refresher.ResourcesEnabled;
+    }
+
+    private void ShowResourcesError(string message)
+    {
+        ResourcesError.Text = message;
+        ResourcesError.IsVisible = true;
+    }
+
+    private async Task ShowResourcesStatusAsync()
+    {
+        ResourcesDetails.IsVisible = refresher.ResourcesEnabled;
+        ResourceIndex? index = await catalog.LoadAsync();
+        ResourcesStatus.Text = index is null
+            ? "Ещё не построено"
+            : $"{index.BuiltAt.ToLocalTime():dd.MM HH:mm} · преподавателей: {index.Names(ResourceKind.Teacher).Count} · аудиторий: {index.Names(ResourceKind.Room).Count}";
+    }
+
+    private async Task SetResourcesAsync(bool enable)
+    {
+        ResourcesError.IsVisible = false;
+        if (!enable)
+        {
+            refresher.ClearResources();
+            await ShowResourcesStatusAsync();
+            return;
+        }
+
+        SetResourcesBusy(true);
+        try
+        {
+            ScheduleSnapshot snapshot = await store.LoadAsync();
+            if (snapshot.LastSyncedAt is null)
+            {
+                ShowResourcesError("Расписание ещё не загружено. Откройте главный экран и обновите его.");
+                SetResourcesSwitch(false);
+                return;
+            }
+
+            await refresher.EnableResourcesAsync(snapshot);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Debug.WriteLine(exception);
+            ShowResourcesError("Не удалось построить расписание");
+            SetResourcesSwitch(false);
+        }
+        finally
+        {
+            SetResourcesBusy(false);
+            await ShowResourcesStatusAsync();
+        }
+    }
+
+    private async Task RefreshResourcesAsync()
+    {
+        ResourcesError.IsVisible = false;
+        SetResourcesBusy(true);
+        try
+        {
+            await refresher.RefreshAllAsync();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            ShowResourcesError("Нет соединения");
+        }
+        catch (KompasApiException exception)
+        {
+            ShowResourcesError(exception.Message);
+        }
+        finally
+        {
+            SetResourcesBusy(false);
+            await ShowResourcesStatusAsync();
+        }
+    }
+
+    private void OnResourcesToggled(object? sender, ToggledEventArgs e)
+    {
+        if (isChangingResourcesSwitch)
+        {
+            return;
+        }
+
+        _ = this.RunSafelyAsync(() => SetResourcesAsync(e.Value));
+    }
+
+    private void OnRefreshResourcesClicked(object? sender, EventArgs e)
+    {
+        _ = this.RunSafelyAsync(RefreshResourcesAsync);
+    }
+
     private void OnTintToggled(object? sender, ToggledEventArgs e)
     {
-        display.TintCards = e.Value;
+        settings.TintCards = e.Value;
     }
 
     private void OnSyncNowClicked(object? sender, EventArgs e)

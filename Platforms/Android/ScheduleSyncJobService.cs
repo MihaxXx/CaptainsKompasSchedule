@@ -27,7 +27,8 @@ public class ScheduleSyncJobService : JobService
         try
         {
             IServiceProvider services = IPlatformApplication.Current!.Services;
-            await services.GetRequiredService<ScheduleRefresher>().RefreshAsync();
+            ScheduleRefresher refresher = services.GetRequiredService<ScheduleRefresher>();
+            await refresher.UpdateResourcesAsync(await refresher.RefreshAsync());
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
         {

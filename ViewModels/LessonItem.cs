@@ -3,7 +3,7 @@ using CaptainsKompasSchedule.Models;
 
 namespace CaptainsKompasSchedule.ViewModels;
 
-public sealed class LessonItem(ScheduleEvent source, bool tint) : INotifyPropertyChanged
+public sealed class LessonItem(ScheduleEvent source, bool tint, string? subtitle = null, bool showRoom = true) : INotifyPropertyChanged
 {
     private bool isNow;
 
@@ -23,13 +23,16 @@ public sealed class LessonItem(ScheduleEvent source, bool tint) : INotifyPropert
 
     public string End => Source.End.ToString("HH:mm");
 
-    public string Teacher => Source.Teacher;
+    /// <summary>
+    /// The line under the title: the teacher unless the page shows something else there.
+    /// </summary>
+    public string Subtitle => subtitle ?? Source.Teacher;
 
-    public bool HasTeacher => Source.Teacher.Length > 0;
+    public bool HasSubtitle => Subtitle.Length > 0;
 
-    public string Room => Source.Room;
+    public string Room => showRoom ? Source.Room : "";
 
-    public bool HasRoom => Source.Room.Length > 0;
+    public bool HasRoom => Room.Length > 0;
 
     /// <summary>
     /// True while the lesson is going on.

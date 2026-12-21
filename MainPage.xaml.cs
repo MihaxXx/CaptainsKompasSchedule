@@ -22,13 +22,11 @@ public partial class MainPage : ContentPage
 
     private readonly GroupSelection selection;
 
-    private readonly CalendarSettings calendarSettings;
+    private readonly AppSettings settings;
 
     private readonly ICalendarSync calendar;
 
     private readonly IBackgroundSync background;
-
-    private readonly DisplaySettings display;
 
     private readonly IServiceProvider services;
 
@@ -42,8 +40,6 @@ public partial class MainPage : ContentPage
 
     private IDispatcherTimer? nowTimer;
 
-    private DateOnly weekStart = StartOfWeek(DateOnly.FromDateTime(DateTime.Today));
-
     private string offlineNote = "";
 
     private bool isSyncing;
@@ -53,23 +49,23 @@ public partial class MainPage : ContentPage
         ScheduleStore store,
         ScheduleRefresher refresher,
         GroupSelection selection,
-        CalendarSettings calendarSettings,
+        AppSettings settings,
         ICalendarSync calendar,
         IBackgroundSync background,
-        DisplaySettings display,
         IServiceProvider services)
     {
         this.auth = auth;
         this.store = store;
         this.refresher = refresher;
         this.selection = selection;
-        this.calendarSettings = calendarSettings;
+        this.settings = settings;
         this.calendar = calendar;
         this.background = background;
-        this.display = display;
         this.services = services;
         InitializeComponent();
-        DetachOverlay(Sheet);
+        Week.Source = BuildDays;
+        Week.Chip = weekStart => ScheduleExpander.WeekParity(snapshot, weekStart).ToLower(_russian);
+        Week.ResourceRequested += OnResourceRequested;
         DetachOverlay(LegendOverlay);
     }
 
@@ -96,9 +92,9 @@ public partial class MainPage : ContentPage
 
     protected override bool OnBackButtonPressed()
     {
-        if (Sheet.IsOpen)
+        if (Week.IsSheetOpen)
         {
-            _ = this.RunSafelyAsync(CloseSheetAsync);
+            _ = this.RunSafelyAsync(Week.CloseSheetAsync);
             return true;
         }
 
@@ -127,9 +123,6 @@ public partial class MainPage : ContentPage
     {
         RootGrid.Children.Remove(overlay);
     }
-
-    private static DateOnly StartOfWeek(DateOnly date) =>
-        date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
 
     private IDispatcherTimer CreateNowTimer()
     {
@@ -162,7 +155,7 @@ public partial class MainPage : ContentPage
 
         snapshot = await store.LoadAsync();
         RebuildGroups();
-        if (calendarSettings.IsAutoEnabled)
+        if (settings.IsAutoEnabled)
         {
             background.Schedule();
         }
@@ -184,7 +177,7 @@ public partial class MainPage : ContentPage
         Render();
     }
 
-    private void Render()
+    private IReadOnlyList<DayGroup> BuildDays(DateOnly weekStart)
     {
         IReadOnlyList<ScheduleEvent> events = selected is null
             ? []
@@ -192,13 +185,15 @@ public partial class MainPage : ContentPage
 
         List<DayGroup> days = [.. events
             .GroupBy(e => DateOnly.FromDateTime(e.Start.DateTime))
-            .Select(g => new DayGroup(g.Key, g.Select(e => new LessonItem(e, display.TintCards))))];
+            .Select(g => new DayGroup(g.Key, g.Select(e => new LessonItem(e, settings.TintCards))))];
         items = [.. days.SelectMany(day => day)];
         UpdateNow();
-        DaysView.ItemsSource = days;
+        return days;
+    }
 
-        WeekLabel.Text = $"{weekStart.ToString("d MMM", _russian)} — {weekStart.AddDays(6).ToString("d MMM", _russian)}";
-        ParityLabel.Text = ScheduleExpander.WeekParity(snapshot, weekStart).ToLower(_russian);
+    private void Render()
+    {
+        Week.Reload();
         TitleLabel.Text = selected?.Display ?? "Расписание";
         UpdatedLabel.Text = snapshot.LastSyncedAt is { } synced
             ? $"Обновлено {synced.ToLocalTime():dd.MM HH:mm}{offlineNote}"
@@ -211,8 +206,8 @@ public partial class MainPage : ContentPage
     /// </summary>
     private bool ShouldSuggestCalendar() =>
         calendar.IsSupported
-        && !calendarSettings.IsAutoEnabled
-        && !calendarSettings.SuggestionHandled
+        && !settings.IsAutoEnabled
+        && !settings.SuggestionHandled
         && snapshot.LastSyncedAt is not null;
 
     private async Task SyncAsync()
@@ -229,6 +224,7 @@ public partial class MainPage : ContentPage
             snapshot = await refresher.RefreshAsync();
             offlineNote = "";
             RebuildGroups();
+            _ = UpdateResourcesAsync();
         }
         catch (AuthRequiredException)
         {
@@ -278,22 +274,9 @@ public partial class MainPage : ContentPage
         _ = this.RunSafelyAsync(ChooseGroupAsync);
     }
 
-    private void OnPreviousWeekClicked(object? sender, EventArgs e)
-    {
-        weekStart = weekStart.AddDays(-7);
-        Render();
-    }
-
-    private void OnNextWeekClicked(object? sender, EventArgs e)
-    {
-        weekStart = weekStart.AddDays(7);
-        Render();
-    }
-
     private void OnTodayClicked(object? sender, EventArgs e)
     {
-        weekStart = StartOfWeek(DateOnly.FromDateTime(DateTime.Today));
-        Render();
+        Week.ShowToday();
     }
 
     private void OnSyncClicked(object? sender, EventArgs e)
@@ -301,27 +284,39 @@ public partial class MainPage : ContentPage
         _ = this.RunSafelyAsync(SyncAsync);
     }
 
-    private void OnLessonSelected(object? sender, SelectionChangedEventArgs e)
+    private async Task UpdateResourcesAsync()
     {
-        if (e.CurrentSelection.FirstOrDefault() is not LessonItem item)
+        try
         {
-            return;
+            await refresher.UpdateResourcesAsync(snapshot);
         }
-
-        DaysView.SelectedItem = null;
-        AttachOverlay(Sheet);
-        _ = this.RunSafelyAsync(() => Sheet.ShowAsync(item.Source));
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Debug.WriteLine(exception);
+        }
     }
 
-    private async Task CloseSheetAsync()
+    private void OnResourceRequested(object? sender, ResourceRequest request)
     {
-        await Sheet.HideAsync();
-        DetachOverlay(Sheet);
-    }
+        _ = this.RunSafelyAsync(async () =>
+        {
+            if (!refresher.ResourcesEnabled)
+            {
+                bool enable = await DisplayAlertAsync(
+                    "Расписание преподавателей и аудиторий", "Оно выключено. Включить?", "Включить", "Отмена");
+                if (!enable)
+                {
+                    return;
+                }
 
-    private void OnSheetCloseRequested(object? sender, EventArgs e)
-    {
-        _ = this.RunSafelyAsync(CloseSheetAsync);
+                await refresher.EnableResourcesAsync(snapshot);
+            }
+
+            await Week.CloseSheetAsync();
+            ResourcePage page = services.GetRequiredService<ResourcePage>();
+            page.Load(request.Kind, request.Name);
+            await Navigation.PushAsync(page);
+        });
     }
 
     private void OnLegendClicked(object? sender, EventArgs e)
@@ -347,8 +342,9 @@ public partial class MainPage : ContentPage
         auth.SignOut();
         store.Clear();
         selection.Clear();
-        calendarSettings.Reset();
+        settings.Reset();
         background.Cancel();
+        refresher.ClearResources();
         _ = this.RunSafelyAsync(calendar.RemoveAsync);
         snapshot = new ScheduleSnapshot();
         RebuildGroups();
@@ -362,7 +358,7 @@ public partial class MainPage : ContentPage
 
     private void OnSuggestionLaterClicked(object? sender, EventArgs e)
     {
-        calendarSettings.SuggestionHandled = true;
+        settings.SuggestionHandled = true;
         SuggestionBanner.IsVisible = false;
     }
 

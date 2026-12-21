@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView
+    x:Class="CaptainsKompasSchedule.WeekList"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:local="clr-namespace:CaptainsKompasSchedule">
+
+    <Grid x:Name="Root" RowDefinitions="Auto,Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="48,*,48" HeightRequest="46"
+              BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}">
+            <Button Grid.Column="0" Text="‹" FontSize="26" Padding="0" HeightRequest="46" CornerRadius="23"
+                    BackgroundColor="Transparent" TextColor="{StaticResource Accent}" Clicked="OnPreviousWeekClicked" />
+            <HorizontalStackLayout Grid.Column="1" HorizontalOptions="Center" VerticalOptions="Center" Spacing="8">
+                <Label x:Name="WeekLabel" FontAttributes="Bold" FontSize="16" VerticalOptions="Center" />
+                <Border x:Name="ParityChip" IsVisible="False" Padding="8,2" StrokeThickness="0" StrokeShape="RoundRectangle 10"
+                        VerticalOptions="Center"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource AccentSoftLight}, Dark={StaticResource AccentSoftDark}}">
+                    <Label x:Name="ParityLabel" FontSize="11" FontAttributes="Bold"
+                           TextColor="{AppThemeBinding Light={StaticResource AccentDark}, Dark={StaticResource Accent}}" />
+                </Border>
+            </HorizontalStackLayout>
+            <Button Grid.Column="2" Text="›" FontSize="26" Padding="0" HeightRequest="46" CornerRadius="23"
+                    BackgroundColor="Transparent" TextColor="{StaticResource Accent}" Clicked="OnNextWeekClicked" />
+        </Grid>
+        <BoxView Grid.Row="0" HeightRequest="1" VerticalOptions="End"
+                 Color="{AppThemeBinding Light={StaticResource LineLight}, Dark={StaticResource LineDark}}" />
+
+        <ContentView x:Name="HeaderSlot" Grid.Row="1" />
+
+        <CollectionView x:Name="DaysView" Grid.Row="2" IsGrouped="True" SelectionMode="Single"
+                        SelectionChanged="OnSelectionChanged" GroupHeaderTemplate="{StaticResource DayHeaderTemplate}"
+                        ItemTemplate="{StaticResource LessonCardTemplate}">
+            <CollectionView.EmptyView>
+                <Label Text="На эту неделю занятий нет" HorizontalTextAlignment="Center" Margin="0,48"
+                       TextColor="{AppThemeBinding Light={StaticResource MutedLight}, Dark={StaticResource MutedDark}}" />
+            </CollectionView.EmptyView>
+        </CollectionView>
+
+        <local:LessonSheet x:Name="Sheet" Grid.RowSpan="3" CloseRequested="OnSheetCloseRequested"
+                           ResourceRequested="OnSheetResourceRequested" />
+    </Grid>
+</ContentView>
