@@ -19,6 +19,8 @@ public sealed class SupabaseAuth(HttpClient http)
 
     private static readonly TimeSpan _refreshMargin = TimeSpan.FromMinutes(1);
 
+    private static readonly TimeSpan _logoutTimeout = TimeSpan.FromSeconds(5);
+
     public async Task<bool> HasSessionAsync() => await SecureStorage.Default.GetAsync(SessionKey) is not null;
 
     /// <summary>
@@ -46,9 +48,33 @@ public sealed class SupabaseAuth(HttpClient http)
         await SecureStorage.Default.SetAsync(SessionKey, session);
     }
 
-    public void SignOut()
+    /// <summary>
+    /// Forgets the session on the device at once, then asks the server to revoke it so a copied token stops
+    /// working. The revoke is best effort: offline, or after a timeout, the local sign-out still stands.
+    /// </summary>
+    public async Task SignOutAsync()
     {
+        string? stored = await SecureStorage.Default.GetAsync(SessionKey);
         SecureStorage.Default.Remove(SessionKey);
+        if (stored is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(stored);
+            string accessToken = document.RootElement.GetProperty("access_token").GetString() ?? "";
+            using HttpRequestMessage request = new(HttpMethod.Post, "/auth/v1/logout?scope=local");
+            request.Headers.Add("apikey", PublishableKey);
+            request.Headers.Add("Authorization", $"Bearer {accessToken}");
+            using CancellationTokenSource timeout = new(_logoutTimeout);
+            using HttpResponseMessage response = await http.SendAsync(request, timeout.Token);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException
+            or JsonException or KeyNotFoundException)
+        {
+        }
     }
 
     /// <summary>

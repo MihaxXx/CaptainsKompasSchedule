@@ -228,7 +228,7 @@ public partial class MainPage : ContentPage
         }
         catch (AuthRequiredException)
         {
-            auth.SignOut();
+            await auth.SignOutAsync();
             await Navigation.PushAsync(services.GetRequiredService<LoginPage>());
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
@@ -339,16 +339,22 @@ public partial class MainPage : ContentPage
 
     private void OnSignOutClicked(object? sender, EventArgs e)
     {
-        auth.SignOut();
+        _ = this.RunSafelyAsync(SignOutAsync);
+    }
+
+    private async Task SignOutAsync()
+    {
+        Task revoke = auth.SignOutAsync();
         store.Clear();
         selection.Clear();
         settings.Reset();
         background.Cancel();
         refresher.ClearResources();
-        _ = this.RunSafelyAsync(calendar.RemoveAsync);
+        await calendar.RemoveAsync();
         snapshot = new ScheduleSnapshot();
         RebuildGroups();
-        _ = this.RunSafelyAsync(() => Navigation.PushAsync(services.GetRequiredService<LoginPage>()));
+        await Navigation.PushAsync(services.GetRequiredService<LoginPage>());
+        await revoke;
     }
 
     private void OnSettingsClicked(object? sender, EventArgs e)

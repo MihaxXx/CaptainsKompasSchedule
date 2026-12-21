@@ -178,6 +178,7 @@ public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
             throw new ActionNotFoundException();
         }
 
+        ThrowIfRedirected(response);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentType?.MediaType != "text/x-component")
         {
@@ -201,7 +202,7 @@ public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
         }
 
         List<string> scripts = [.. ScriptRegex().Matches(page).Select(m => m.Value).Distinct()];
-        string runtimeScript = await GetStringAsync(runtime.Value, session);
+        string runtimeScript = await GetStringAsync(runtime.Value, null);
         scripts.AddRange(LazyChunkRegex().Matches(runtimeScript)
             .Select(m => $"/_next/static/chunks/{m.Groups[1].Value}.{m.Groups[2].Value}.js")
             .Except(scripts));
@@ -209,7 +210,7 @@ public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
         Dictionary<string, string> found = [];
         foreach (string script in scripts)
         {
-            string? content = await TryGetStringAsync(script, session);
+            string? content = await TryGetStringAsync(script, null);
             foreach (Match action in ActionRegex().Matches(content ?? ""))
             {
                 if (_knownActions.Contains(action.Groups[2].Value))
@@ -234,20 +235,42 @@ public sealed partial class KompasApi(HttpClient http, SupabaseAuth auth)
             : throw new KompasApiException("Не удалось определить версию сайта");
     }
 
-    private async Task<string> GetStringAsync(string path, string session) =>
+    private async Task<string> GetStringAsync(string path, string? session) =>
         await TryGetStringAsync(path, session)
         ?? throw new KompasApiException("Не удалось определить версию сайта");
 
     /// <summary>
     /// Returns the body, or null when the server does not serve <paramref name="path"/>. Candidate script
-    /// paths guessed from the page may not exist, which must not abort the scan.
+    /// paths guessed from the page may not exist, which must not abort the scan. The session is sent only when
+    /// one is given; public scripts are fetched without it.
     /// </summary>
-    private async Task<string?> TryGetStringAsync(string path, string session)
+    private async Task<string?> TryGetStringAsync(string path, string? session)
     {
         using HttpRequestMessage request = new(HttpMethod.Get, path);
-        request.Headers.Add("Cookie", $"{CookieName}={CookieValue(session)}");
+        if (session is not null)
+        {
+            request.Headers.Add("Cookie", $"{CookieName}={CookieValue(session)}");
+        }
+
         using HttpResponseMessage response = await http.SendAsync(request);
+        if (session is not null)
+        {
+            ThrowIfRedirected(response);
+        }
+
         return response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync() : null;
+    }
+
+    /// <summary>
+    /// Redirects are never followed, so the session cannot leave the site. A redirect to the login page means
+    /// the server rejected the session.
+    /// </summary>
+    private static void ThrowIfRedirected(HttpResponseMessage response)
+    {
+        if ((int)response.StatusCode is >= 300 and < 400)
+        {
+            throw new AuthRequiredException("Сессия отклонена сервером, войдите снова");
+        }
     }
 
     [GeneratedRegex(@"/_next/static/chunks/webpack-[0-9a-f]+\.js")]

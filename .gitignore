@@ -9,3 +9,10 @@ riderModule.iml
 # Local test credentials, never commit
 .env
 .env.*
+
+# Signing keys and profiles
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.mobileprovision

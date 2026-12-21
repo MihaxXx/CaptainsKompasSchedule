@@ -24,7 +24,7 @@ public static class MauiProgram
         });
 #endif
 
-        builder.Services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler { UseCookies = false })
+        builder.Services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false })
         {
             BaseAddress = new Uri("https://captains-kompas.ru"),
             Timeout = TimeSpan.FromSeconds(30),
